@@ -1,52 +1,98 @@
 import { z } from 'zod'
 import type { WebContents, WebFrameMain } from 'electron'
 import type { Account, Course, Chapter, PlatformId, Observation, Task } from '../../shared/contracts'
+import type { PageCheckFrames, PageCheckResult, PageCheckStatus } from '../../shared/page-check'
 import type { PageProbe, ProbeOperation } from './types'
 import { recipes } from './recipes'
 import { probeDocument } from './probe'
+import { summarizePage, videoCount } from './page-check'
 import { fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
 const targetSchema=z.object({selector:z.string().max(120),text:z.string().max(180),index:z.number().int().min(0).max(1000),frameUrl:z.string().max(8192)})
 const item=z.object({title:z.string().min(1).max(180),url:z.string().max(8192),completion:z.enum(['complete','incomplete','unknown']),locked:z.boolean(),kind:z.enum(['video','manual','unknown']),target:targetSchema.optional()})
-const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),completion:z.enum(['complete','incomplete','unknown']),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
+const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
+ .refine(probe=>probe.visibleVideos===undefined||(probe.visibleVideos===1)===Boolean(probe.media))
+const frameLimit=20
+const readMessages={changed:'课程页面在读取期间已变化，请重新核对后重试。',unsupported:'当前页面不是已允许的平台页面。', 'frame-limit':'平台页面框架过多，无法完整核对。',unreadable:'无法读取课程页面，页面结构可能已变化。',incomplete:'未能完整读取平台嵌套页面，请等待页面加载完成后重新核对。'}
+class FrameReadError extends Error {
+ constructor(readonly status: keyof typeof readMessages & PageCheckStatus, readonly frames: PageCheckFrames|null) { super(readMessages[status]) }
+}
+interface ReadFrame { frame: WebFrameMain; url: string; probe: PageProbe }
 export async function within<T>(promise: Promise<T>, ms=7000): Promise<T> { let timer:ReturnType<typeof setTimeout>;return Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(new Error('页面响应超时，请检查网络或人工刷新。')),ms)})]).finally(()=>clearTimeout(timer)) }
 export class PlatformAdapter {
  constructor(readonly platform: PlatformId) {}
- private frames(contents: WebContents): WebFrameMain[] { return contents.mainFrame.framesInSubtree.filter(f=>!f.detached&&isAllowedUrl(this.platform,f.url)).slice(0,20) }
- async read(contents: WebContents): Promise<PageProbe[]> {
+ private frameSet(contents: WebContents) {
+  const all=contents.mainFrame.framesInSubtree.filter(frame=>!frame.detached)
+  const allowed=all.filter(frame=>isAllowedUrl(this.platform,frame.url))
+  return {allowed,counts:{eligible:allowed.length,ignored:all.length-allowed.length}}
+ }
+ private execute(contents: WebContents, frame: WebFrameMain, operation: ProbeOperation, target?: Chapter['target'], url?: string) {
+  const code='('+probeDocument.toString()+')('+JSON.stringify(recipes[this.platform])+','+JSON.stringify(operation)+','+JSON.stringify(target??null)+','+(url===undefined?'undefined':JSON.stringify(url))+')'
+  return frame===contents.mainFrame?within(contents.executeJavaScriptInIsolatedWorld(1001,[{code}])):within(frame.executeJavaScript(code))
+ }
+ private async withReadFrames<T>(contents: WebContents, use: (frames:ReadFrame[], counts:PageCheckFrames, assertStable:()=>void)=>T|Promise<T>): Promise<T> {
   if(contents.isDestroyed())throw new Error('学习页面已关闭。')
-  const frames=this.frames(contents).map(frame=>({frame,url:frame.url}));if(!frames.length)throw new Error('当前页面不是已允许的平台页面。')
+  const {allowed,counts}=this.frameSet(contents)
+  const frames=allowed.map(frame=>({frame,url:frame.url}))
+  if(!frames.length)throw new FrameReadError('unsupported',counts)
+  if(frames.length>frameLimit)throw new FrameReadError('frame-limit',counts)
   let changed=false
   const invalidate=()=>{changed=true}
+  const assertStable=()=>{
+   if(changed||contents.isDestroyed()||frames.some(({frame,url})=>frame.detached||frame.url!==url))throw new FrameReadError('changed',null)
+   const current=this.frameSet(contents).allowed
+   if(current.length!==allowed.length||current.some(frame=>!allowed.includes(frame)))throw new FrameReadError('changed',null)
+  }
   // Reloading the same URL still replaces a document. Do not combine results
   // from before and after navigation, including changes inside an iframe.
   contents.on('did-start-navigation',invalidate);contents.on('did-navigate-in-page',invalidate)
   contents.on('render-process-gone',invalidate);contents.on('destroyed',invalidate)
   try{
-   const output=await Promise.all(frames.map(async ({frame})=>{
-    try {const code='('+probeDocument.toString()+')('+JSON.stringify(recipes[this.platform])+',"read")';const value=frame===contents.mainFrame?await within(contents.executeJavaScriptInIsolatedWorld(1001,[{code}])):await within(frame.executeJavaScript(code));return schema.parse(value) as PageProbe }catch{return null}
+   const output=await Promise.all(frames.map(async ({frame,url}):Promise<ReadFrame|null>=>{
+    try {
+     const probe=schema.parse(await this.execute(contents,frame,'read',undefined,url)) as PageProbe
+     return probe.url===url?{frame,url,probe}:null
+    }catch{return null}
    }))
-   if(changed||contents.isDestroyed()||frames.some(({frame,url})=>frame.detached||frame.url!==url))throw new Error('课程页面在读取期间已变化，请重新核对后重试。')
-   const probes=output.filter((p):p is PageProbe=>p!==null);if(!probes.length)throw new Error('无法读取课程页面，页面结构可能已变化。')
+   assertStable()
+   const probes=output.filter((p):p is ReadFrame=>p!==null);if(!probes.length)throw new FrameReadError('unreadable',counts)
    // An unreadable frame may contain another player or a platform challenge.
-   if(probes.length!==frames.length)throw new Error('未能完整读取平台嵌套页面，请等待页面加载完成后重新核对。')
-   return probes
+   if(probes.length!==frames.length)throw new FrameReadError('incomplete',counts)
+   return await use(probes,counts,assertStable)
   }finally{
    contents.removeListener('did-start-navigation',invalidate);contents.removeListener('did-navigate-in-page',invalidate)
    contents.removeListener('render-process-gone',invalidate);contents.removeListener('destroyed',invalidate)
   }
  }
- async operate(contents: WebContents, operation: ProbeOperation, chapter?: Chapter): Promise<void> {
-  let frames=this.frames(contents)
+ async read(contents: WebContents): Promise<PageProbe[]> {
+  return this.withReadFrames(contents,frames=>frames.map(({probe})=>probe))
+ }
+ async checkPage(contents: WebContents): Promise<PageCheckResult> {
+  if(contents.isLoading())return {status:'loading',frames:null}
+  try{return await this.withReadFrames(contents,(frames,counts)=>summarizePage(this.platform,counts,frames.map(({probe})=>probe)))}
+  catch(error){if(error instanceof FrameReadError)return {status:error.status,frames:error.frames};throw error}
+ }
+ async play(contents: WebContents, task: Task, enable: () => void): Promise<void> {
+  await this.withReadFrames(contents,async (frames,_counts,assertStable)=>{
+   const observation=this.observeProbes(contents,task,frames.map(({probe})=>probe))
+   if(observation.issue)throw new Error(observation.issue)
+   const owner=frames.find(({probe})=>probe.media)
+   if(!owner||observation.state==='ended'||observation.state==='unknown')throw new Error('无法确认可播放的播放器，请在工作台核对。')
+   assertStable();enable()
+   try{await this.execute(contents,owner.frame,'play',owner.probe.activeTarget??undefined,owner.url)}
+   catch{assertStable();throw new Error('播放未能启动，请在工作台核对章节并点击平台的播放按钮。')}
+   assertStable()
+  })
+ }
+ async operate(contents: WebContents, operation: 'pause'|'click', chapter?: Chapter): Promise<void> {
+  let frames=this.frameSet(contents).allowed.slice(0,frameLimit)
   if(operation==='click')frames=frames.filter(f=>f.url===chapter?.target?.frameUrl)
   if(!frames.length)throw new Error('章节所在页面已变化，请重新读取。')
   let success=false
   for(const frame of frames){try{
-   const code='('+probeDocument.toString()+')('+JSON.stringify(recipes[this.platform])+','+JSON.stringify(operation)+','+JSON.stringify(chapter?.target??null)+')'
-   if(frame===contents.mainFrame)await within(contents.executeJavaScriptInIsolatedWorld(1001,[{code}]))
-   else await within(frame.executeJavaScript(code))
+   await this.execute(contents,frame,operation,chapter?.target)
    success=true;if(operation==='click')break
   }catch(error){if(operation==='click')throw error}}
-  if(!success)throw new Error(operation==='play'?'播放未能启动，请在工作台点击平台的播放按钮。':'无法控制页面，请手动处理。')
+  if(!success)throw new Error('无法控制页面，请手动处理。')
  }
  async courses(contents: WebContents, account: Account): Promise<Course[]> {
   const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
@@ -75,9 +121,12 @@ export class PlatformAdapter {
   return [...output.values()]
  }
  async observation(contents: WebContents, task: Task): Promise<Observation> {
-  const probes=await this.read(contents);const mediaPages=probes.filter(p=>p.media);const current=mediaPages[0];const chapter=task.chapters[task.chapterIndex]
+  return this.observeProbes(contents,task,await this.read(contents))
+ }
+ private observeProbes(contents:WebContents, task:Task, probes:PageProbe[]):Observation {
+  const total=probes.reduce((sum,probe)=>sum+videoCount(probe),0),current=total===1?probes.find(p=>p.media):undefined;const chapter=task.chapters[task.chapterIndex]
   let issue=probes.find(p=>p.issue)?.issue??null
-  if(mediaPages.length>1)issue='页面存在多个播放器，无法可靠确认当前章节。'
+  if(total>1&&!issue)issue='页面存在多个播放器，无法可靠确认当前章节。'
   if(current?.media?.error)issue='播放器报告错误，请检查网络或课程访问权限。'
   const active=probes.filter(p=>p.activeChapter);const expected=chapter.target?.text??chapter.title
   const matchesChapter=(p:PageProbe):boolean=>{

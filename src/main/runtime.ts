@@ -4,6 +4,7 @@ import type { Account, Course, Task, Chapter, PlatformId, RuntimeInfo, Bounds, O
 import { platformOf } from '../shared/platforms'
 import { isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
 import type { PlaybackRuntime } from './core/engine'
+import type { PageCheckReport } from '../shared/page-check'
 import { PlatformAdapter } from './adapters/adapter'
 import { blockedNavigationMessage, pageLoadFailure, courseHttpsRetry, courseDestinationIssue, type NavigationStage } from './core/navigation'
 interface Entry { view: WebContentsView; accountId: string; platform: PlatformId; taskId: string|null; generation: number; documentRevision:number; mode:'browse'|'task'; visible:boolean; allowedToPlay:boolean; expectedUrl:string; navigationChanged:boolean; browsingCourseId?:string }
@@ -241,9 +242,20 @@ export class BrowserRuntime implements PlaybackRuntime {
   this.changed()
  }
  async play(task:Task):Promise<void>{
-  const e=this.forTask(task);if(e.generation!==task.generation)throw new Error('任务已被取消或替换。')
-  e.allowedToPlay=true;e.view.webContents.send('campus:media-policy',true)
-  await this.adapter(task.platform).operate(e.view.webContents,'play')
+  const e=this.forTask(task),contents=e.view.webContents,revision=e.documentRevision
+  const ownsTask=()=>this.entries.get(task.platform)===e&&e.generation===task.generation&&!contents.isDestroyed()
+  const verify=()=>{
+   if(!ownsTask())throw new Error('任务已被取消或替换。')
+   if(e.navigationChanged||e.documentRevision!==revision||contents.getURL()!==e.expectedUrl)throw new Error('播放器页面在启动前已变化，请重新核对。')
+  }
+  verify()
+  try{
+   await this.adapter(task.platform).play(contents,task,()=>{verify();e.allowedToPlay=true;contents.send('campus:media-policy',true)})
+   verify()
+  }catch(error){
+   if(ownsTask()&&e.allowedToPlay){e.allowedToPlay=false;contents.setAudioMuted(true);contents.send('campus:media-policy',false)}
+   throw error
+  }
  }
  async pause(task:Task):Promise<void>{
   const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id)return
@@ -259,6 +271,15 @@ export class BrowserRuntime implements PlaybackRuntime {
  }
  private forTask(task:Task):Entry{const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id||e.view.webContents.isDestroyed())throw new Error('任务页面已经关闭。');return e}
  contentsFor(accountId:string):WebContents {const account=this.account(accountId);const e=this.entries.get(account.platform);if(!e||e.accountId!==accountId||e.view.webContents.isDestroyed())throw new Error('请先在学习工作台打开这个账号。');return e.view.webContents}
+ async checkPage(platform:PlatformId,accountId:string):Promise<Pick<PageCheckReport,'mode'|'courseBound'|'result'>>{
+  const entry=this.entries.get(platform)
+  if(!entry||entry.accountId!==accountId||this.displayed!==platform||entry.view.webContents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
+  const contents=entry.view.webContents,revision=entry.documentRevision,generation=entry.generation
+  const result=await this.adapter(platform).checkPage(contents)
+  if(this.entries.get(platform)!==entry||this.displayed!==platform||contents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
+  const changed=entry.documentRevision!==revision||entry.generation!==generation||result.status==='changed'
+  return {mode:entry.mode,courseBound:!changed&&(entry.mode==='task'||Boolean(entry.browsingCourseId)),result:changed?{status:'changed',frames:null}:result}
+ }
  show(platform:PlatformId,bounds:Bounds):void{
   const [width,height]=this.window.getContentSize();const clamped={x:Math.max(0,bounds.x),y:Math.max(0,bounds.y),width:Math.max(1,Math.min(bounds.width,width-bounds.x)),height:Math.max(1,Math.min(bounds.height,height-bounds.y))}
   this.displayed=platform;this.lastBounds=clamped

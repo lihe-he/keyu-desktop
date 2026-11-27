@@ -81,6 +81,10 @@ describe('chapter identity and observation',()=>{
   const result=await a.observation(observedContents,task())
   expect(result.issue).toContain('多个当前章节');expect(result.completion).toBe('unknown')
  })
+ it('does not read playback from a lone frame when another frame contains two videos',async()=>{
+  const a=new PlatformAdapter('chaoxing');vi.spyOn(a,'read').mockResolvedValue([probe(),{...page(),visibleVideos:2}])
+  expect(await a.observation(observedContents,task())).toMatchObject({state:'unknown',issue:expect.stringContaining('多个播放器')})
+ })
  it('preserves an explicit ambiguous-current issue when no active target is chosen',async()=>{
   const a=new PlatformAdapter('chaoxing');vi.spyOn(a,'read').mockResolvedValue([{...probe(),activeChapter:null,activeTarget:null,issue:'页面存在多个当前章节标记，无法可靠确认所选章节。'}])
   const result=await a.observation(observedContents,task())
@@ -95,13 +99,14 @@ describe('chapter identity and observation',()=>{
 })
 
 describe('probe document lifetime',()=>{
- it.each(['same-url-reload','child-navigation','in-page-navigation','frame-detached','render-exit','destroyed'] as const)('rejects old probes after %s and removes temporary listeners',async change=>{
+ it.each(['same-url-reload','child-navigation','in-page-navigation','frame-detached','frame-added','render-exit','destroyed'] as const)('rejects old probes after %s and removes temporary listeners',async change=>{
   const a=new PlatformAdapter('chaoxing'),payload=page(),frame={url:payload.url,detached:false}
   Object.assign(frame,{framesInSubtree:[frame]})
   let completeProbe!:(value:PageProbe)=>void
   const wc=Object.assign(new EventEmitter(),{isDestroyed:()=>false,mainFrame:frame,executeJavaScriptInIsolatedWorld:vi.fn().mockReturnValue(new Promise(resolve=>{completeProbe=resolve}))})
   const reading=a.read(wc as unknown as WebContents)
   if(change==='frame-detached')frame.detached=true
+  else if(change==='frame-added')Object.assign(frame,{framesInSubtree:[frame,{url:'https://mooc1.chaoxing.com/player',detached:false}]})
   else if(change==='render-exit')wc.emit('render-process-gone',{}, {reason:'crashed'})
   else if(change==='destroyed')wc.emit('destroyed')
   else if(change==='in-page-navigation')wc.emit('did-navigate-in-page',{},payload.url+'#next',true)
@@ -142,5 +147,69 @@ describe('probe document lifetime',()=>{
   const frame={url:payload.url,detached:false,framesInSubtree:[] as unknown[]};frame.framesInSubtree=[frame,child]
   const wc=Object.assign(new EventEmitter(),{isDestroyed:()=>false,mainFrame:frame,executeJavaScriptInIsolatedWorld:vi.fn().mockResolvedValue(payload)})
   await expect(a.read(wc as unknown as WebContents)).rejects.toThrow('嵌套页面')
+ })
+})
+
+describe('read-only page check and playback selection',()=>{
+ const course=makeCourse()
+ const chapter:Chapter={id:'chapter',courseId:course.id,title:'测试视频',url:course.url,kind:'video',locked:false,completion:'unknown'}
+ const task:Task={id:'task',platform:course.platform,accountId:course.accountId,courseId:course.id,title:course.title,chapterIds:[chapter.id],chapters:[chapter],chapterIndex:0,status:'running',reason:null,createdAt:1,updatedAt:1,position:1,currentTime:0,duration:0,playbackEnded:false,platformCompletion:'unknown',generation:1}
+ const player=(url:string):PageProbe=>({...page([]),url,visibleVideos:1,media:{state:'paused',currentTime:1,duration:10,error:false}})
+ function fixture(main:PageProbe,childValues:PageProbe[]=[]){
+  const children=childValues.map(probe=>({url:probe.url,detached:false,executeJavaScript:vi.fn().mockResolvedValue(probe)}))
+  const frame={url:main.url,detached:false,framesInSubtree:[] as ({url:string;detached:boolean})[]}
+  frame.framesInSubtree=[frame,...children]
+  const wc=Object.assign(new EventEmitter(),{isDestroyed:()=>false,isLoading:vi.fn(()=>false),getURL:()=>frame.url,mainFrame:frame,executeJavaScriptInIsolatedWorld:vi.fn().mockResolvedValue(main)})
+  return {wc,frame,children,contents:wc as unknown as WebContents}
+ }
+ it('projects only fixed layout markers and counts from signed directories and course content',async()=>{
+  const directory={...page(),title:'synthetic-private-name',issue:'synthetic-private-detail',visibleVideos:0}
+  const {contents,children}=fixture({...page([]),url:'https://i.chaoxing.com/',visibleVideos:0},[directory,{...page([]),url:'https://other.example.test/secret'}])
+  const result=await new PlatformAdapter('chaoxing').checkPage(contents)
+  expect(result).toEqual({status:'read',frames:{eligible:2,ignored:1},layouts:['chaoxing-space','chaoxing-v24-directory','directory'],courses:1,chapterCandidates:0,usableChapters:0,visibleVideos:0,finding:'page-prompt'})
+  expect(children[1].executeJavaScript).not.toHaveBeenCalled()
+ })
+ it('does not report usable results for an unreadable nested page',async()=>{
+  const {contents,children}=fixture(page(),[player('https://mooc1.chaoxing.com/player')]);children[0].executeJavaScript.mockRejectedValue(new Error('private-iframe-error'))
+  expect(await new PlatformAdapter('chaoxing').checkPage(contents)).toEqual({status:'incomplete',frames:{eligible:2,ignored:0}})
+ })
+ it('does not silently drop candidate frames at the frame limit',async()=>{
+  const {contents,wc,children}=fixture(page(),Array.from({length:20},(_,n)=>player(`https://mooc1.chaoxing.com/player?fixture=${n}`)))
+  const a=new PlatformAdapter('chaoxing')
+  expect(await a.checkPage(contents)).toEqual({status:'frame-limit',frames:{eligible:21,ignored:0}})
+  await expect(a.read(contents)).rejects.toThrow('框架过多')
+  expect(wc.executeJavaScriptInIsolatedWorld).not.toHaveBeenCalled()
+  expect(children.every(frame=>frame.executeJavaScript.mock.calls.length===0)).toBe(true)
+ })
+ it('dispatches play once, only to the uniquely identified iframe',async()=>{
+  const {contents,wc,children}=fixture({...page([]),url:course.url},[player('https://mooc1.chaoxing.com/player'),{...page([]),url:'https://mooc1.chaoxing.com/side-panel'}])
+  const enable=vi.fn()
+  await new PlatformAdapter('chaoxing').play(contents,task,enable)
+  expect(enable).toHaveBeenCalledTimes(1)
+  expect(wc.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(1)
+  expect(children[0].executeJavaScript).toHaveBeenCalledTimes(2)
+  expect(children[0].executeJavaScript.mock.calls[1][0]).toContain(',"play",null,"https://mooc1.chaoxing.com/player")')
+  expect(children[1].executeJavaScript).toHaveBeenCalledTimes(1)
+ })
+ it.each([1,2])('does not enable playback with %s additional videos in another frame',async visibleVideos=>{
+  const url='https://mooc1.chaoxing.com/player',first=player(course.url)
+  const {contents,wc,children}=fixture(first,[visibleVideos===1?player(url):{...page([]),url,visibleVideos:2}])
+  const enable=vi.fn()
+  await expect(new PlatformAdapter('chaoxing').play(contents,task,enable)).rejects.toThrow('多个播放器')
+  expect(enable).not.toHaveBeenCalled()
+  expect(wc.executeJavaScriptInIsolatedWorld).toHaveBeenCalledTimes(1)
+  expect(children[0].executeJavaScript).toHaveBeenCalledTimes(1)
+ })
+ it('does not enable playback if the selected frame was replaced while checking',async()=>{
+  const playerPage=player('https://mooc1.chaoxing.com/player')
+  const {contents,frame,children}=fixture({...page([]),url:course.url},[playerPage]);const child=children[0]
+  child.executeJavaScript.mockImplementationOnce(async()=>{
+   frame.framesInSubtree=[frame,{...child}]
+   return playerPage
+  })
+  const enable=vi.fn()
+  await expect(new PlatformAdapter('chaoxing').play(contents,task,enable)).rejects.toThrow('变化')
+  expect(enable).not.toHaveBeenCalled()
+  expect(child.executeJavaScript).toHaveBeenCalledTimes(1)
  })
 })

@@ -38,6 +38,7 @@ export type Command =
  | { type: 'view.hide' }
  | { type: 'view.navigate'; platform: PlatformId; action: 'back' | 'reload' | 'home' }
  | { type: 'view.close'; platform: PlatformId }
+ | { type: 'view.check'; platform: PlatformId; accountId: string }
  | { type: 'settings.update'; settings: Partial<Pick<Settings, 'muteAll' | 'audiblePlatform' | 'closeToTray' | 'reminderEnabled' | 'reminderTime' | 'breakEnabled' | 'breakMinutes'>> }
  | { type: 'notices.read' }
  | { type: 'diagnostics.export' }

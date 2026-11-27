@@ -192,6 +192,46 @@ test('a course redirect to A cannot be bound to B or read as B chapters',async()
  await expect(command({type:'course.chapters',courseId:course.id})).rejects.toThrow('课程')
 })
 
+test('workbench page check reports only structure from the current signed directory and course',async({},testInfo)=>{
+ const a=await command({type:'account.add',platform:'chaoxing',label:'v24目录测试'})
+ const nav=page.getByRole('navigation',{name:'主导航'}),check=page.getByRole('button',{name:'检查当前页面',exact:true})
+ await nav.getByRole('button',{name:'学习工作台',exact:true}).click();await expect(check).toBeDisabled()
+ await page.getByRole('combobox',{name:'选择工作台账号'}).selectOption(a.id)
+ await page.getByRole('button',{name:'打开平台登录'}).click();await expect(check).toBeEnabled()
+ await command({type:'view.navigate',platform:'chaoxing',action:'home'})
+ const location=()=>app.evaluate(async(_e,id)=>{
+  await new Promise<void>(r=>setImmediate(r));const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  return {loading:wc.isLoading(),url:wc.getURL(),frames:wc.mainFrame.framesInSubtree.map((f:any)=>f.url)}
+ },a.id)
+ await expect.poll(async()=>{const state=await location();return !state.loading&&state.frames.some((url:string)=>url.includes('/wfw/courselist/course3'))}).toBe(true)
+ const initial=await location(),records=await snapshot()
+ await expect(command({type:'view.check',platform:'chaoxing',accountId:'different-account'})).rejects.toThrow('页面已切换')
+ await check.click()
+ const dialog=page.getByRole('dialog',{name:'当前页面检查'}),result=dialog.getByRole('textbox',{name:'脱敏页面检查结果'})
+ await expect(result).toHaveValue(/学习通个人空间、学习通 v24 课程目录、课程列表/)
+ const report=await result.inputValue()
+ expect(report).toContain('环境：自动化夹具')
+ expect(report).toContain('平台页面：2 个')
+ expect(report).toContain('课程 1 · 章节候选 0')
+ expect(report).not.toMatch(/v24目录测试|测试课程|https?:|synthetic|space_token|ckenc|fixtureAccount/)
+ // Exercise copying without modifying the developer machine's clipboard.
+ await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('clipboard fixture'))}}))
+ await dialog.getByRole('button',{name:'复制结果'}).click()
+ await expect(dialog.getByRole('status')).toContainText('按 Ctrl+C 复制')
+ expect(await result.evaluate((output:HTMLTextAreaElement)=>output.value.slice(output.selectionStart,output.selectionEnd))).toBe(report)
+ await dialog.getByRole('button',{name:'关闭',exact:true}).click();await expect(check).toBeEnabled()
+ expect(await location()).toEqual(initial)
+ expect(await snapshot()).toMatchObject({accounts:records.accounts,courses:[],tasks:[],notices:records.notices})
+
+ expect(await command({type:'courses.refresh',accountId:a.id})).toBe(1)
+ const [course]=(await snapshot()).courses
+ await command({type:'course.open',courseId:course.id});await expect(check).toBeEnabled();await check.click()
+ await expect(result).toHaveValue(/课程 0 · 章节候选 2 · 地址可用于读取的章节 2 · 可见视频 0/)
+ await expect(result).toHaveValue(/浏览页 · 已关联课程/)
+ expect(await result.inputValue()).not.toMatch(/测试课程|https?:|synthetic|courseid|clazzid/)
+ await page.screenshot({path:testInfo.outputPath('workbench-page-check.png')})
+})
+
 test('successive normal course new-window links navigate each platform account view',async()=>{
  const destinations={chaoxing:'https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=fixture-A',icourse:'https://www.icourse163.org/learn/fixture-A',zhihuishu:'https://study.zhihuishu.com/learning/videoList?courseId=fixture-A'}
  for(const platform of ['chaoxing','icourse','zhihuishu'] as const){
@@ -331,7 +371,7 @@ test('same-address reload invalidates an in-flight native player read',async()=>
   // Keep the real DOM result, delaying only its delivery to the main process.
   wc.executeJavaScriptInIsolatedWorld=(world:number,scripts:any[])=>{
    const result=original(world,scripts)
-   if(world===1001&&!intercepted&&scripts.some(script=>script.code.includes(',"read")'))){
+   if(world===1001&&!intercepted){
     intercepted=true
     return result.then((value:unknown)=>{test.delayedRead.captured=true;return new Promise(resolve=>{test.delayedRead.release=()=>resolve(value)})})
    }

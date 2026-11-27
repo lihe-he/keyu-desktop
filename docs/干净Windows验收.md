@@ -1,4 +1,4 @@
-# 网课助手 0.1.5 · 干净 Windows 人工验收
+# 网课助手 0.1.6 · 干净 Windows 人工验收
 
 本说明用于专用的 Windows 10 / Windows 11 x64 测试机或虚拟机。验收材料准备成功仅表示安装包已复制且摘要一致，不表示安装、启动或升级通过；不能替代 `install-smoke`、真实课程、真实两小时或账号隔离验收记录。
 
@@ -13,7 +13,7 @@
 5. 对当前候选安装包运行以下只读命令，将输出与同目录 `SHA256SUMS.txt` 对照。两者相同只证明拿到了同一文件。
 
 ```powershell
-Get-FileHash -LiteralPath 'C:\KeyuAcceptance\Materials\CampusCourseDesktop-Setup-0.1.5-x64.exe' -Algorithm SHA256
+Get-FileHash -LiteralPath 'C:\KeyuAcceptance\Materials\CampusCourseDesktop-Setup-0.1.6-x64.exe' -Algorithm SHA256
 ```
 
 保持正常系统安全配置；若系统阻止运行，记录具体提示和候选摘要，不关闭安全功能来取得“通过”。本说明不要求真实网课账号、密码、扫码或验证码。
@@ -36,7 +36,7 @@ $testProfileRoot
 Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -ArgumentList ('--campus-verification-profile=' + $testProfileId) -WindowStyle Normal
 ```
 
-4. 确认出现实际应用窗口，版本为 `0.1.5`，六个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
+4. 确认出现实际应用窗口，版本为 `0.1.6`，七个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。打开“AI 学习助手”确认界面可见，无需填写密钥。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
 5. 在应用“账号管理”中添加一个仅作本地测试的备注，例如“干净安装临时账号”；即使打开平台登录页，也不要登录。返回设置，改变一个普通偏好，例如“全部静音”，记录改变前后的值。不要创建学习任务、播放课程或提交平台内容。
 6. 从应用自己的“完全退出应用 → 保存并退出”正常退出。确认窗口及托盘进程已退出，记录测试会话中的数据库文件存在；只核对文件存在，不导出或读取其内容。
 
@@ -46,7 +46,7 @@ Test-Path -LiteralPath (Join-Path -Path $testProfileRoot -ChildPath 'campus.sqli
 
 ## 同版本重装
 
-1. 确认应用已完整退出后，再运行同一个 `0.1.5` 候选安装包，安装到同一测试目录，不先卸载。
+1. 确认应用已完整退出后，再运行同一个 `0.1.6` 候选安装包，安装到同一测试目录，不先卸载。
 2. 使用前面保存的 UUID 再次启动程序。若重新打开了 PowerShell，请手工恢复事实表中的值，不运行 `NewGuid()`。
 
 ```powershell
@@ -58,15 +58,15 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 3. 核对实际版本、临时账号备注、设置值及卸载项。原备注和设置仍在才记录保留通过；不要以窗口出现或目录存在代替数据核对。
 4. 正常保存退出。若安装器或程序出错，记录原样结果，不强制结束进程、不删除数据库来继续测试。
 
-## 0.1.4 → 0.1.5 跨版本升级
+## 0.1.4 → 0.1.6 跨版本升级
 
-这一项在另一个干净快照或专用测试机执行，避免把已装 `0.1.5` 的降级当作升级验收。
+这一项在另一个干净快照或专用测试机执行，避免把已装 `0.1.6` 的降级当作升级验收。
 
 1. 从项目的 [v0.1.4 官方 Release](https://github.com/lihe-he/keyu-desktop/releases/tag/v0.1.4) 在测试环境取得 `CampusCourseDesktop-Setup-0.1.4-x64.exe` 及该版本 `SHA256SUMS.txt`，核对其已发布摘要。验收材料准备脚本不会复制、改写或下载旧附件。
 2. 安装 `0.1.4` 到测试专用目录，例如 `C:\KeyuAcceptance\UpgradeInstalled`。生成一个新的升级测试 UUID并保存；`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
 3. 使用同样的 `--campus-verification-profile=<UUID>` 参数启动 `0.1.4`，记录实际显示的版本，添加纯测试账号备注“升级临时账号”，改变并记录普通设置，正常保存退出。
-4. 确认应用已退出后，运行当前 `0.1.5` 候选安装包，选同一安装目录，不先卸载旧版。
-5. 复用升级测试 UUID 启动已安装程序，确认版本从 `0.1.4` 变为 `0.1.5`，临时账号备注和设置仍在。记录旧安装包、新候选各自摘要以及实际起止版本。两个版本号不同且保留检查通过，才认定本项升级通过。
+4. 确认应用已退出后，运行当前 `0.1.6` 候选安装包，选同一安装目录，不先卸载旧版。
+5. 复用升级测试 UUID 启动已安装程序，确认版本从 `0.1.4` 变为 `0.1.6`，临时账号备注和设置仍在。记录旧安装包、新候选各自摘要以及实际起止版本。两个版本号不同且保留检查通过，才认定本项升级通过。
 6. 正常保存退出，按下节卸载测试安装。整个流程只使用测试备注及测试临时会话，不复制日常数据库、Cookie、账号或课程。
 
 ## 卸载与测试数据保留
@@ -100,11 +100,11 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 |---|---|---|
 | 首次当前用户安装、快捷方式、卸载项 | 待测 | 待填写 |
 | 无开发环境下实际窗口启动、显示正确版本 | 待测 | 待填写 |
-| 六个本地页面可用，无运行时/原生模块错误 | 待测 | 待填写 |
+| 七个本地页面可用，无运行时/原生模块错误 | 待测 | 待填写 |
 | 固定 UUID 下创建纯测试备注与改变普通设置 | 待测 | 待填写 |
 | 正常保存退出、测试数据库存在 | 待测 | 待填写 |
-| 0.1.5 同版本重装保留测试备注与设置 | 待测 | 待填写 |
-| 0.1.4 → 0.1.5 升级、版本变化与测试数据保留 | 待测 | 待填写 |
+| 0.1.6 同版本重装保留测试备注与设置 | 待测 | 待填写 |
+| 0.1.4 → 0.1.6 升级、版本变化与测试数据保留 | 待测 | 待填写 |
 | 首次安装场景卸载后 EXE / 注册项消失 | 待测 | 待填写 |
 | 首次安装场景卸载后同 UUID 数据库保留 | 待测 | 待填写 |
 | 升级场景卸载后 EXE / 注册项消失 | 待测 | 待填写 |
@@ -118,7 +118,8 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 构建完成后，显式指定本轮候选安装包和 `release` 内尚不存在的绝对目标目录，例如：
 
 ```powershell
-& 'D:\Projects\web项目\campus-course-desktop\scripts\prepare-acceptance-kit.ps1' -InstallerPath 'D:\Projects\web项目\campus-course-desktop\release\candidate-0.1.5-r7\CampusCourseDesktop-Setup-0.1.5-x64.exe' -OutputDirectory 'D:\Projects\web项目\campus-course-desktop\release\acceptance-0.1.5-r7'
+$keyuRoot = $PWD.Path
+& './scripts/prepare-acceptance-kit.ps1' -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-page-check/CampusCourseDesktop-Setup-0.1.6-x64.exe') -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-page-check')
 ```
 
 准备脚本仅复制明确传入的当前版本 x64 安装包、此说明，并写 SHA-256 清单与材料说明。路径须在本项目 `release` 内，拒绝已有目标、特殊设备名、符号链接和重解析点；不覆盖附件，不安装、卸载、启动 GUI、更改设置、读取账号数据或生成源码 ZIP / 标签 / Release。失败时不删除或搬移任何目录；核对后改用新的输出目录。

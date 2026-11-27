@@ -2,7 +2,8 @@ import type { PageProbe, Recipe, ProbeOperation, PageItem } from './types'
 import type { PageTarget, Completion } from '../../shared/contracts'
 // Self-contained: this function is serialized into sandboxed platform frames.
 // It never reads cookies, storage, passwords, networking internals, or hidden API state.
-export async function probeDocument(recipe: Recipe, operation: ProbeOperation='read', target?: PageTarget): Promise<PageProbe> {
+export async function probeDocument(recipe: Recipe, operation: ProbeOperation='read', target?: PageTarget, expectedUrl?: string): Promise<PageProbe> {
+ if(expectedUrl!==undefined&&location.href!==expectedUrl)throw new Error('播放器页面已变化，请重新核对。')
  const visible=(el: Element): boolean => { const box=el.getBoundingClientRect();const style=getComputedStyle(el);return box.width>0&&box.height>0&&style.display!=='none'&&style.visibility!=='hidden' }
  const text=(el: Element): string => ((el as HTMLElement).innerText||el.textContent||'').replace(/\s+/g,' ').trim().slice(0,180)
  const completion=(el: Element): Completion => {
@@ -68,10 +69,6 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
   ;(control.el as HTMLElement).click()
  }
  const media=Array.from(document.querySelectorAll('video')).filter(visible) as HTMLVideoElement[]
- if(operation==='play'){
-  if(media.length!==1)throw new Error('无法唯一定位可见播放器，请在平台手动确认。')
-  try{await media[0].play()}catch{throw new Error('平台要求你点击播放，请在工作台操作后恢复任务。')}
- }
  const password=Array.from(document.querySelectorAll('input[type="password"]')).some(visible)
  const loginForm=password||Array.from(document.querySelectorAll('form')).some(el=>visible(el)&&/扫码登录|验证码登录/.test(text(el)))
  const captcha=Array.from(document.querySelectorAll('[class*="captcha"],[id*="captcha"],.yidun_popup,.geetest_panel')).some(el=>visible(el)&&el.getBoundingClientRect().width>80&&el.getBoundingClientRect().height>50)
@@ -98,5 +95,12 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  const active=controls.filter(c=>recipe.activeChapterSelectors.some(s=>c.statusElements.some(el=>visible(el)&&el.matches(s))))
  if(active.length>1&&!issue)issue='页面存在多个当前章节标记，无法可靠确认所选章节。'
  const current=active.length===1?active[0]:null
- return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?text(current.el):null,activeTarget:current?{selector:current.selector,text:text(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null}
+ if(operation==='play'){
+  if(issue)throw new Error(issue)
+  if(!video||video.ended||video.error)throw new Error('无法唯一定位可播放的视频，请在平台手动确认。')
+  if(expectedUrl!==undefined&&Boolean(target)!==Boolean(current))throw new Error('播放器所对应的章节已变化。')
+  if(target&&(!current||target.frameUrl!==location.href||target.selector!==current.selector||target.index!==current.index||target.text!==text(current.el)))throw new Error('播放器所对应的章节已变化。')
+  try{await video.play()}catch{throw new Error('平台要求你点击播放，请在工作台操作后恢复任务。')}
+ }
+ return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?text(current.el):null,activeTarget:current?{selector:current.selector,text:text(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null}
 }

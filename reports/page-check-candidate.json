@@ -1,0 +1,36 @@
+{
+  "version": "0.1.6",
+  "candidate": "page-check",
+  "checkedAt": "2026-11-27T02:21:07.6508815Z",
+  "candidateKind": "development-candidate",
+  "installerPath": "release/candidate-0.1.6-page-check/CampusCourseDesktop-Setup-0.1.6-x64.exe",
+  "installerSha256": "502a3b880a2e5ea69e423085b5ce064b27bf770f36eda722a780688c2cf81fbe",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "unitPassed": 304,
+    "desktopPassed": 15,
+    "releaseScriptOfflinePassed": 38,
+    "packagedIsolatedLaunch": true,
+    "publicUnauthenticatedEntries": [
+      "chaoxing",
+      "icourse",
+      "zhihuishu"
+    ],
+    "syntheticShortSoak": {
+      "elapsedMs": 123311,
+      "samples": 24,
+      "webContentsDuringRun": 4,
+      "webContentsAfterCancel": 1
+    },
+    "compiledOutputsVerified": 6,
+    "acceptanceMaterialsDirectory": "release/acceptance-0.1.6-page-check"
+  },
+  "awaiting": {
+    "developerHostInstaller": "not run: existing 0.1.4 installation",
+    "cleanWindows10And11": "not run",
+    "authenticatedCoursesAndAccountRecovery": "not run",
+    "realCourseTwoHourRun": "not run",
+    "githubRelease": "not published"
+  }
+}

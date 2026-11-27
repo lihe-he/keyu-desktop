@@ -77,6 +77,10 @@ async function boot():Promise<void>{
    case 'view.hide':runtime.hide();return null
    case 'view.navigate':return runtime.navigate(command.platform,command.action)
    case 'view.close':{if(store.tasks().some(t=>t.platform===command.platform&&t.status==='running'))throw new Error('请先暂停该平台任务再关闭页面。');runtime.close(command.platform);return null}
+   case 'view.check':{
+    if(store.tasks().some(t=>t.platform===command.platform&&t.status==='running'))throw new Error('请在任务暂停后检查当前页面。')
+    return {platform:command.platform,version:app.getVersion(),fixture:fixtureMode,...await runtime.checkPage(command.platform,command.accountId)}
+   }
    case 'settings.update':{const next=reminders.updateSettings(command.settings);runtime.setAudio(next.muteAll,next.audiblePlatform);return null}
    case 'ai.settings.read':return ai.settings()
    case 'ai.settings.select':return ai.select(command.protocol)
@@ -96,7 +100,7 @@ async function boot():Promise<void>{
  }
  ipcMain.handle('campus:snapshot',async(event):Promise<Result<Snapshot>>=>{try{authorize(event);return {ok:true,data:snapshot()}}catch{return {ok:false,error:'无法读取应用状态。'}}})
  ipcMain.handle('campus:command',async(event,value):Promise<Result>=>{
-  try{authorize(event);const parsed=commandSchema.safeParse(value);if(!parsed.success)return {ok:false,error:'操作参数无效，请刷新应用后重试。'};const result=await dispatch(parsed.data as Command);if((parsed.data as Command).type!=='view.show')broadcast();return {ok:true,data:result??null}}
+  try{authorize(event);const parsed=commandSchema.safeParse(value);if(!parsed.success)return {ok:false,error:'操作参数无效，请刷新应用后重试。'};const command=parsed.data as Command,result=await dispatch(command);if(command.type!=='view.show'&&command.type!=='view.check')broadcast();return {ok:true,data:result??null}}
   catch(error){return {ok:false,error:redact(error instanceof Error?error.message:'操作失败，请重试。')}}
  })
  const trayImage=nativeImage.createFromPath(join(__dirname,'../../resources/tray.png'))

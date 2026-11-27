@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { RefreshCw, ArrowLeft, Home, Volume2, VolumeX, PanelsTopLeft, LogIn, X, Pause, RotateCcw, ListOrdered, PanelRightClose, LockKeyhole } from 'lucide-vue-next'
+import { RefreshCw, ArrowLeft, Home, Volume2, VolumeX, PanelsTopLeft, LogIn, X, Pause, RotateCcw, ListOrdered, PanelRightClose, LockKeyhole, ScanLine } from 'lucide-vue-next'
 import { useAppStore, stateLabels, clock } from '../store'
 import { platforms } from '../../../shared/platforms'
 import type { Chapter, Observation } from '../../../shared/contracts'
+import type { PageCheckReport } from '../../../shared/page-check'
 import PlatformMark from '../components/PlatformMark.vue'
+import PageCheckDialog from '../components/PageCheckDialog.vue'
 
 const store = useAppStore()
 const host = ref<HTMLElement>(), chosenAccount = ref(''), chaptersOpen = ref(true)
+const checking = ref(false), checkResult = ref<{ report?: PageCheckReport; error?: string }>()
 const info = computed(() => store.data?.views.find(v => v.platform === store.platform))
 // Pausing deliberately releases the webpage. Keep its task and chapter context visible.
 // A different account's browse page must never be labelled as this task's page.
@@ -56,6 +59,17 @@ async function open(): Promise<void> {
  await store.run({ type: 'account.open', accountId: a.id })
  void resize()
 }
+async function checkPage(): Promise<void> {
+ const current = info.value
+ if (!current || !current.visible || checking.value || store.busy || task.value?.status === 'running') return
+ checking.value = true
+ try {
+  const result = await window.campus.command<PageCheckReport>({ type: 'view.check', platform: current.platform, accountId: current.accountId })
+   .catch(() => ({ ok: false as const, error: '检查未完成，请确认平台原页仍打开后重试。' }))
+  if (disposed || info.value?.platform !== current.platform || info.value.accountId !== current.accountId || store.modalOpen || store.error) return
+  checkResult.value = result.ok ? { report: result.data } : { error: result.error }
+ } finally { checking.value = false }
+}
 watch(() => [store.platform, store.modalOpen, store.error, info.value?.accountId, info.value?.taskId, chaptersOpen.value], () => void resize())
 onMounted(() => { observer = new ResizeObserver(() => void resize()); if (host.value) observer.observe(host.value); void resize() })
 onUnmounted(() => { disposed = true; observer?.disconnect(); void window.campus.command({ type: 'view.hide' }) })
@@ -82,6 +96,7 @@ onUnmounted(() => { disposed = true; observer?.disconnect(); void window.campus.
     <button class="icon-button" :aria-label="homeLabel" :title="homeLabel" :disabled="!info||info.mode==='task'" @click="store.run({type:'view.navigate',platform:store.platform,action:'home'})"><Home :size="17"/></button>
    </div>
    <div class="address-pill">{{ info ? store.accountLabel(info.accountId)+' · '+(info.mode==='task'?'任务页面':'登录 / 浏览模式') : task ? store.accountLabel(task.accountId)+' · 任务页面已释放' : '尚未打开平台页面' }}</div>
+   <button class="button compact" type="button" :disabled="!info?.visible || checking || !!store.busy || task?.status==='running'" @click="checkPage"><ScanLine :size="15"/>{{ checking ? '正在检查…' : '检查当前页面' }}</button>
    <button class="icon-button" aria-label="让当前平台发声" :disabled="!info" :class="{selected:store.data?.settings.audiblePlatform===store.platform&&!store.data?.settings.muteAll}" @click="store.run({type:'settings.update',settings:{audiblePlatform:store.platform,muteAll:false}})"><Volume2 :size="17"/></button>
    <button class="icon-button" aria-label="关闭平台页面" :disabled="!info||task?.status==='running'" @click="store.run({type:'view.close',platform:store.platform})"><X :size="17"/></button>
   </div>
@@ -116,5 +131,6 @@ onUnmounted(() => { disposed = true; observer?.disconnect(); void window.campus.
    </aside>
   </div>
   <div class="browser-footnote">适配状态：待真实课程验证。出现验证码、身份验证或答题要求时，请自行处理；应用不会绕过。</div>
+  <PageCheckDialog v-if="checkResult" :report="checkResult.report" :error="checkResult.error" @close="checkResult=undefined"/>
  </div>
 </template>
