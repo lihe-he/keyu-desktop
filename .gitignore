@@ -145,6 +145,7 @@ playwright-report/
 *.log
 .env*
 .test-data/
+keyu-stability-*.jsonl
 __pycache__/
 *.sqlite3
 *.sqlite3-wal

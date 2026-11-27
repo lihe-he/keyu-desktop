@@ -329,7 +329,7 @@ test('v24 signed directory import resolves the current entry without storing cre
  const stored=await app.evaluate(async()=>{await new Promise<void>(r=>setImmediate(r));const s=(globalThis as any).__campusTest.store;return JSON.stringify({courses:s.courses(),tasks:s.tasks(),logs:s.logs(),notices:s.notices()})})
  expect(stored).not.toMatch(/ckenc|space_token|synthetic-signature|synthetic-context/)
 })
-test('three platform media flows, isolation, lifecycle and persisted storage',async()=>{
+test('three platform media flows, local stability record, account isolation and persisted storage',async()=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await mkdir('reports/screenshots',{recursive:true});await page.screenshot({path:'reports/screenshots/01-home.png'});
  expect((await snapshot()).accounts).toHaveLength(0)
  const ids:string[]=[]
@@ -341,11 +341,31 @@ test('three platform media flows, isolation, lifecycle and persisted storage',as
   const chapters=await command({type:'course.chapters',courseId:c.id});expect(chapters).toHaveLength(2)
   await command({type:'task.add',courseId:c.id,chapterIds:[]})
  }
+ const reportPath=join(data,'three-platform-fixture.jsonl')
+ await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath})},reportPath)
+ await page.getByRole('button',{name:'记录与设置',exact:true}).click()
+ await page.getByRole('button',{name:'应用设置',exact:true}).click()
+ const recorder=page.getByRole('region',{name:'稳定性记录'})
+ await recorder.getByRole('button',{name:'开始记录'}).click()
+ await expect(recorder.getByText('正在记录')).toBeVisible()
+ expect((await snapshot()).tasks.every(t=>t.status==='queued')).toBe(true)
  await Promise.all((['chaoxing','icourse','zhihuishu'] as const).map(platform=>command({type:'queue.start',platform})))
  let s=await snapshot();expect(s.tasks.filter(t=>t.status==='running')).toHaveLength(3);expect(s.views).toHaveLength(3)
  await expect.poll(async()=>(await snapshot()).tasks.map(t=>({status:t.status,reason:t.reason})),{timeout:40000}).toEqual(expect.arrayContaining([expect.objectContaining({status:'finished'})]))
  await expect.poll(async()=>(await snapshot()).tasks.filter(t=>t.status==='finished').length,{timeout:40000}).toBe(3)
  s=await snapshot();expect(s.tasks.every(t=>t.platformCompletion==='complete')).toBe(true);expect(s.views).toHaveLength(0);expect(s.stats.playbackMs).toBeGreaterThan(s.stats.elapsedMs)
+ await expect.poll(()=>app.evaluate(({webContents})=>webContents.getAllWebContents().length)).toBe(1)
+ await recorder.getByRole('button',{name:'停止记录'}).click()
+ await expect(recorder.getByText('记录已保存',{exact:false})).toBeVisible()
+ const raw=await readFile(reportPath,'utf8'),rows=raw.trim().split('\n').map(line=>JSON.parse(line))
+ expect(rows[0]).toMatchObject({kind:'header',fixture:true})
+ const samples=rows.filter(r=>r.kind==='sample'),ended=rows.filter(r=>r.kind==='chapter-ended')
+ expect(samples.some(sample=>sample.webContents===4&&sample.lanes.every((lane:{occupied:number})=>lane.occupied===1))).toBe(true)
+ expect(samples.at(-1)).toMatchObject({webContents:1})
+ expect(samples.at(-1).lanes.every((lane:{observedPlaybackMs:number})=>lane.observedPlaybackMs>0)).toBe(true)
+ for(const platform of ['chaoxing','icourse','zhihuishu'])expect(ended.filter(event=>event.platform===platform).map(event=>event.chapter)).toEqual([1,2])
+ expect(rows.at(-1)).toMatchObject({kind:'end',reason:'user',samples:samples.length})
+ expect(raw).not.toMatch(/https:\/\/|测试课程|测试同学/);for(const id of ids)expect(raw).not.toContain(id)
  await command({type:'account.open',accountId:ids[0]})
  const other=await command({type:'account.add',platform:'chaoxing',label:'同平台第二账号'})
  await command({type:'account.open',accountId:other.id})
@@ -513,9 +533,29 @@ test('login expiry pauses only one lane; sleep and abrupt exit require confirmat
  await command({type:'task.resume',taskId:first.t.id});expect((await snapshot()).tasks.find(t=>t.id===first.t.id)?.status).toBe('attention')
  // Human resolves the login challenge; restoring never seeks to an old saved time.
  await app.evaluate(async(_e,id)=>{await new Promise<void>(resolve=>setImmediate(resolve));const t=(globalThis as any).__campusTest;const wc=t.runtime.contentsFor(id);wc.removeListener('dom-ready',(wc as any).__testInject);await wc.executeJavaScript('document.querySelector("input")?.remove()')},first.a.id);await command({type:'task.resume',taskId:first.t.id});
+ const startRecord=async(name:string)=>{
+  const path=join(data,name+'.jsonl')
+  await app.evaluate(({dialog},filePath)=>{dialog.showSaveDialog=async()=>({canceled:false,filePath})},path)
+  await command({type:'stability.start'})
+  await expect.poll(async()=>await readFile(path,'utf8')).toContain('"kind":"sample"')
+  return async()=> (await readFile(path,'utf8')).trim().split('\n').map(line=>JSON.parse(line))
+ }
+ const sleepRows=await startRecord('sleep')
  await app.evaluate(async()=>{await new Promise<void>(resolve=>setImmediate(resolve));const t=(globalThis as any).__campusTest;t.suspend()});await expect.poll(async()=>(await snapshot()).tasks.filter(t=>t.status==='recoverable').length).toBe(2);expect((await snapshot()).views).toHaveLength(0)
+ await expect.poll(async()=>(await snapshot()).stability?.phase).toBe('saved')
+ expect((await sleepRows()).at(-1)).toMatchObject({kind:'end',reason:'suspend'})
  await app.evaluate(async()=>{(globalThis as any).__campusTest.resume()});expect((await snapshot()).tasks.filter(t=>t.status==='running')).toHaveLength(0)
- await command({type:'task.resume',taskId:first.t.id});await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await launch();const s=await snapshot();expect(s.tasks.find(t=>t.id===first.t.id)?.status).toBe('recoverable');expect(s.views).toHaveLength(0)
+ await command({type:'task.resume',taskId:first.t.id})
+ const abruptRows=await startRecord('abrupt')
+ await app.evaluate(({app})=>app.exit(0)).catch(()=>{});await launch();const s=await snapshot();expect(s.tasks.find(t=>t.id===first.t.id)?.status).toBe('recoverable');expect(s.views).toHaveLength(0)
+ expect(s.stability?.phase).toBe('idle')
+ const partial=await abruptRows()
+ expect(partial[0]).toMatchObject({kind:'header',fixture:true})
+ expect(partial.some(row=>row.kind==='sample')).toBe(true)
+ expect(partial.some(row=>row.kind==='end')).toBe(false)
+ const quitRows=await startRecord('quit')
+ await app.close();await launch()
+ expect((await quitRows()).at(-1)).toMatchObject({kind:'end',reason:'quit'})
 })
 test('rejects forbidden commands and navigation; clearing an account cascades its rows only',async()=>{
  const {a,t}=await prepare();await command({type:'queue.start',platform:'chaoxing'});await command({type:'task.pause',taskId:t.id});await command({type:'account.open',accountId:a.id});

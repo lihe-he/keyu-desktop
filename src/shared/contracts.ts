@@ -1,4 +1,5 @@
 import type { AiCommand } from './ai'
+import type { StabilityStatus } from './stability'
 
 export const platformIds = ['chaoxing', 'icourse', 'zhihuishu'] as const
 export type PlatformId = typeof platformIds[number]
@@ -16,7 +17,7 @@ export interface Notice { id: string; level: 'info' | 'warning'; title: string; 
 export interface Settings { muteAll: boolean; audiblePlatform: PlatformId; closeToTray: boolean; reminderEnabled: boolean; reminderTime: string; breakEnabled: boolean; breakMinutes: number; lastReminderDate: string; reminderCursorAt: number; lastBreakAt: number }
 export interface PlatformInfo { id: PlatformId; name: string; short: string; color: string; home: string; courses: string; roots: string[]; scope: string; verification: 'unverified'; note: string }
 export interface RuntimeInfo { platform: PlatformId; taskId: string | null; accountId: string; mode: 'browse' | 'task'; visible: boolean; url: string; title: string; loginPending?: boolean; manualPlayback?: 'available' | 'waiting' }
-export interface Snapshot { sequence: number; accounts: Account[]; courses: Course[]; tasks: Task[]; notices: Notice[]; settings: Settings; platforms: PlatformInfo[]; views: RuntimeInfo[]; stats: { playbackMs: number; elapsedMs: number; todayFinished: number }; version: string; fixtureMode: boolean; lifecycle: 'ready' | 'suspending' | 'quitting' }
+export interface Snapshot { sequence: number; accounts: Account[]; courses: Course[]; tasks: Task[]; notices: Notice[]; settings: Settings; platforms: PlatformInfo[]; views: RuntimeInfo[]; stats: { playbackMs: number; elapsedMs: number; todayFinished: number }; version: string; fixtureMode: boolean; lifecycle: 'ready' | 'suspending' | 'quitting'; stability?: StabilityStatus }
 export type Command =
  | { type: 'account.add'; platform: PlatformId; label: string }
  | { type: 'account.rename'; accountId: string; label: string }
@@ -43,6 +44,8 @@ export type Command =
  | { type: 'settings.update'; settings: Partial<Pick<Settings, 'muteAll' | 'audiblePlatform' | 'closeToTray' | 'reminderEnabled' | 'reminderTime' | 'breakEnabled' | 'breakMinutes'>> }
  | { type: 'notices.read' }
  | { type: 'diagnostics.export' }
+ | { type: 'stability.start' }
+ | { type: 'stability.stop' }
  | { type: 'data.clear-history' }
  | { type: 'app.quit' }
  | AiCommand

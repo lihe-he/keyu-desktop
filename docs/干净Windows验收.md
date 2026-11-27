@@ -4,7 +4,7 @@
 
 本轮分别验收 Windows 10 与 Windows 11。Windows Sandbox 使用与宿主对应的系统，不能用一份 Sandbox 结果代替两个系统；启动隔离环境本身也不代表完成验收。
 
-本轮材料目录为 `release/acceptance-0.1.6-manual-play-evidence-r2`。随包的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
+本轮材料目录为 `release/acceptance-0.1.6-stability`。随包的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
 
 ## 准备测试环境
 
@@ -43,7 +43,7 @@ $keyuRecord = @{ Scenario = 'Fresh'; ProfileId = $testProfileId; InstallDirector
 Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -ArgumentList ('--campus-verification-profile=' + $testProfileId) -WindowStyle Normal
 ```
 
-3. 确认出现实际应用窗口，版本为 `0.1.6`，七个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。打开“AI 学习助手”确认界面可见，无需填写密钥。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
+3. 确认出现实际应用窗口，版本为 `0.1.6`，七个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。在“AI 学习助手”核对四种协议选项，在“记录与设置 → 应用设置”核对“稳定性记录”入口。无需填写密钥或启动记录。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
 4. 在应用“账号管理”中添加一个仅作本地测试的备注，例如“干净安装临时账号”；即使打开平台登录页，也不要登录。返回设置，改变一个普通偏好，例如“全部静音”，记录改变前后的值。不要创建学习任务、播放课程或提交平台内容。
 5. 从应用自己的“完全退出应用 → 保存并退出”正常退出。确认窗口及托盘进程已退出，再执行 `Installed` 记录已安装版本、当前用户卸载项、包内容和测试数据库存在状态。
 
@@ -124,14 +124,14 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 ## 开发者准备验收材料
 
-构建完成并运行 `verify-release.cjs` 后，显式指定同一候选的安装包和 `release` 内尚不存在的绝对目标目录。例如用已有手动播放候选和该轮保存的原始一致性报告：
+构建完成并运行 `verify-release.cjs` 后，显式指定同一候选的安装包和 `release` 内尚不存在的绝对目标目录。例如用稳定性候选和该轮保存的原始一致性报告准备本轮材料：
 
 ```powershell
 $keyuRoot = $PWD.Path
 & './scripts/prepare-acceptance-kit.ps1' `
-  -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-manual-play/CampusCourseDesktop-Setup-0.1.6-x64.exe') `
-  -IntegrityReportPath (Join-Path $keyuRoot '.test-data/manual-play-candidate-evidence/release-integrity.json') `
-  -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-manual-play-evidence-r2')
+  -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-stability/CampusCourseDesktop-Setup-0.1.6-x64.exe') `
+  -IntegrityReportPath (Join-Path $keyuRoot '.test-data/stability-candidate-evidence/release-integrity.json') `
+  -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-stability')
 ```
 
 省略 `-IntegrityReportPath` 时使用项目的 `reports/release-integrity.json`。准备脚本对照报告核对安装包及同目录候选的 `win-unpacked/resources/app.asar`，然后复制安装包、说明、取证脚本和摘要。输入和目标均保持在本项目内；已有材料不会被覆盖。这个步骤只准备文件，机器验收从专用测试机的 `Baseline` 开始。

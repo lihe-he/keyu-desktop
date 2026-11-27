@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification, dialog, powerMonitor, safeStorage, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification, dialog, powerMonitor, safeStorage, webContents, type IpcMainInvokeEvent } from 'electron'
 import { join, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
@@ -12,6 +12,7 @@ import { trustedSender, redact, fingerprint } from './core/security'
 import { Store } from './store'
 import { BrowserRuntime } from './runtime'
 import { TaskEngine } from './core/engine'
+import { StabilityRecorder } from './core/stability'
 import { aggregateIntervals, localDayStart } from './core/stats'
 import { ReminderService } from './core/reminders'
 import { AiAssistant } from './core/ai'
@@ -37,18 +38,23 @@ async function boot():Promise<void>{
  const window=new BrowserWindow({width:1340,height:880,minWidth:1080,minHeight:720,show:false,backgroundColor:'#f6f8fb',title:'网课助手',autoHideMenuBar:true,icon,webPreferences:{preload:join(__dirname,'../preload/index.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:!app.isPackaged}})
  Menu.setApplicationMenu(null)
  let lifecycle:Snapshot['lifecycle']='ready';let quitting=false;let readyToQuit=false;let flushTimer:ReturnType<typeof setTimeout>|null=null
- let snapshotSequence=0
+ let snapshotSequence=0,powerRevision=0,choosingRecording=false
  const chapters=new Map<string,Chapter[]>();const accountBusy=new Set<string>()
  const account=(id:string):Account=>{const a=store.accounts().find(a=>a.id===id);if(!a)throw new Error('账号不存在，请刷新界面。');return a}
  let runtime:BrowserRuntime;let engine:TaskEngine
+ const stability=new StabilityRecorder(()=>{
+  const metrics=app.getAppMetrics()
+  return {tasks:store.tasks(),webContents:webContents.getAllWebContents().length,processes:metrics.length,
+   workingSetKiB:metrics.reduce((sum,p)=>sum+p.memory.workingSetSize,0)}
+ },broadcast)
  function snapshot():Snapshot{
-  const now=Date.now(),today=localDayStart(now),tasks=store.tasks();return {sequence:++snapshotSequence,accounts:store.accounts(),courses:store.courses(),tasks,notices:store.notices(),settings:store.settings(),platforms,views:runtime?.info()??[],stats:{...aggregateIntervals(store.intervals(today),today,now),todayFinished:tasks.filter(t=>t.status==='finished'&&t.updatedAt>=today).length},version:app.getVersion(),fixtureMode,lifecycle}
+  const now=Date.now(),today=localDayStart(now),tasks=store.tasks();return {sequence:++snapshotSequence,accounts:store.accounts(),courses:store.courses(),tasks,notices:store.notices(),settings:store.settings(),platforms,views:runtime?.info()??[],stats:{...aggregateIntervals(store.intervals(today),today,now),todayFinished:tasks.filter(t=>t.status==='finished'&&t.updatedAt>=today).length},version:app.getVersion(),fixtureMode,lifecycle,stability:stability.status()}
  }
  function broadcast():void{if(flushTimer||quitting)return;flushTimer=setTimeout(()=>{flushTimer=null;if(!window.isDestroyed()){const s=store.settings();runtime?.setAudio(s.muteAll,s.audiblePlatform);window.webContents.send('campus:snapshot-update',snapshot())}},100)}
  function notify(n:Notice):void{if(Notification.isSupported()){const notification=new Notification({title:n.title,body:n.body,silent:true});notification.on('click',()=>{window.show();window.focus()});notification.show()}broadcast()}
  function warn(message:string):void{const recent=store.notices().find(n=>n.body===message&&Date.now()-n.createdAt<30000);if(recent)return;const n:Notice={id:randomUUID(),level:'warning',title:'需要你确认',body:message,createdAt:Date.now(),read:false};store.saveNotice(n);notify(n)}
  runtime=new BrowserRuntime(window,account,broadcast,warn,fixtureMode?setupFixtureSession:undefined)
- engine=new TaskEngine(store,runtime,broadcast,notify);engine.restore()
+ engine=new TaskEngine(store,runtime,broadcast,notify,Date.now,stability);engine.restore()
  const reminders=new ReminderService(store,notify)
  const expectedUrl=process.env.ELECTRON_RENDERER_URL&&!app.isPackaged?process.env.ELECTRON_RENDERER_URL:pathToFileURL(join(__dirname,'../renderer/index.html')).href
  const authorize=(event:IpcMainInvokeEvent):void=>{if(!trustedSender(event.sender.id,window.webContents.id,event.senderFrame===event.sender.mainFrame,event.senderFrame?.url??'',expectedUrl))throw new Error('请求来源未经授权。')}
@@ -92,6 +98,18 @@ async function boot():Promise<void>{
    case 'ai.cancel':ai.cancel();return null
    case 'notices.read':store.readNotices();return null
    case 'data.clear-history':store.clearHistory();return null
+   case 'stability.start':{
+    if(choosingRecording||stability.busy)throw new Error('已有一份稳定性记录正在处理。')
+    choosingRecording=true
+    const revision=powerRevision
+    const ready=()=>lifecycle==='ready'&&revision===powerRevision
+    try{
+     const result=await dialog.showSaveDialog(window,{title:'保存本机稳定性记录',defaultPath:'keyu-stability-'+new Date().toISOString().replace(/[:.]/g,'-')+'.jsonl',filters:[{name:'稳定性记录',extensions:['jsonl']}]})
+     if(!result.canceled&&result.filePath&&ready())await stability.start(result.filePath,app.getVersion(),fixtureMode,ready)
+     return null
+    }finally{choosingRecording=false}
+   }
+   case 'stability.stop':return stability.stop('user')
    case 'diagnostics.export':{
     runtime.hide();const result=await dialog.showSaveDialog(window,{title:'导出脱敏诊断信息',defaultPath:'campus-diagnostics.json',filters:[{name:'JSON',extensions:['json']}]});if(result.canceled||!result.filePath)return null
     const s=snapshot();const report={version:s.version,exportedAt:new Date().toISOString(),fixtureMode,compatibility:platforms.map(p=>({platform:p.id,status:p.verification,scope:p.scope})),accountCounts:Object.fromEntries(platformIds.map(p=>[p,s.accounts.filter(a=>a.platform===p).length])),tasks:s.tasks.map(t=>({id:fingerprint(t.id),platform:t.platform,status:t.status,chapterIndex:t.chapterIndex,platformCompletion:t.platformCompletion})),views:s.views.map(v=>({platform:v.platform,mode:v.mode,visible:v.visible})),logs:store.logs()};await writeFile(result.filePath,JSON.stringify(report,null,2),'utf8');return '诊断文件已导出，不包含页面内容、账号名称、课程名称或登录凭据。'
@@ -109,13 +127,13 @@ async function boot():Promise<void>{
  window.on('close',event=>{if(!readyToQuit){event.preventDefault();if(store.settings().closeToTray)window.hide();else void quit()}})
  window.on('hide',()=>runtime.windowHidden());window.on('minimize',()=>runtime.windowHidden());window.on('restore',()=>runtime.windowShown());window.on('show',()=>runtime.windowShown())
  app.on('second-instance',()=>{window.show();window.focus()})
- const tick=setInterval(()=>{if(lifecycle==='ready'){void engine.tick().catch(()=>warn('任务状态检查失败，已保留本地记录。'));void runtime.guardBrowsing();reminders.tick();broadcast()}},2500)
- const suspend=()=>{lifecycle='suspending';ai.cancel();void engine.interrupt('电脑已休眠，请在唤醒后确认恢复。').finally(broadcast)}
+ const tick=setInterval(()=>{if(lifecycle==='ready'){void engine.tick().catch(()=>warn('任务状态检查失败，已保留本地记录。'));void runtime.guardBrowsing();stability.tick();reminders.tick();broadcast()}},2500)
+ const suspend=()=>{lifecycle='suspending';powerRevision++;ai.cancel();void engine.interrupt('电脑已休眠，请在唤醒后确认恢复。').finally(broadcast);void stability.stop('suspend')}
  const resume=()=>{lifecycle='ready';reminders.tick();warn('电脑已唤醒，请检查网络并确认恢复学习任务。');broadcast()}
  powerMonitor.on('suspend',suspend);powerMonitor.on('resume',resume)
  async function quit():Promise<void>{
   if(quitting)return;quitting=true;lifecycle='quitting';ai.cancel();clearInterval(tick);if(flushTimer)clearTimeout(flushTimer)
-  try{await engine.interrupt('应用已退出，请确认恢复并重新核对平台状态。');runtime.closeAll();store.close()}finally{tray.destroy();readyToQuit=true;app.quit()}
+  try{await engine.interrupt('应用已退出，请确认恢复并重新核对平台状态。');runtime.closeAll();await stability.stop('quit');store.close()}finally{tray.destroy();readyToQuit=true;app.quit()}
  }
  app.on('before-quit',event=>{if(!readyToQuit){event.preventDefault();void quit()}})
  if(fixtureMode)(globalThis as unknown as {__campusTest:unknown}).__campusTest={engine,store,runtime,reminders,suspend,resume,snapshot}

@@ -1,0 +1,68 @@
+{
+  "version": "0.1.6",
+  "candidate": "stability",
+  "candidateKind": "development-candidate",
+  "checkedAt": "2026-11-27T03:20:34.8749070Z",
+  "unpackedDirectory": "release/candidate-0.1.6-stability/win-unpacked",
+  "installerPath": "release/candidate-0.1.6-stability/CampusCourseDesktop-Setup-0.1.6-x64.exe",
+  "installerSha256": "24b15bf8614d02a327053f71c555f8582dbee5d4b79f2aa77b93a2957a52527c",
+  "appAsarSha256": "027f4d8a19d276ede6ac078a997125ab8e8be0bef47bd37e8671f8bb60e1daf5",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "unitPassed": 330,
+    "desktopPassed": 18,
+    "releaseScriptOfflinePassed": 45,
+    "aiProtocolsFixture": [
+      "openai-chat",
+      "openai-responses",
+      "anthropic",
+      "deepseek"
+    ],
+    "localStabilityFixture": {
+      "orderedChapterEndEvents": 6,
+      "lanesWithObservedPlayback": 3,
+      "webContentsDuringPlayback": 4,
+      "webContentsAfterCleanup": 1,
+      "completeFooters": [
+        "user",
+        "suspend",
+        "quit"
+      ],
+      "abruptExit": "partial-file-untagged-by-footer",
+      "capClockVerification": "simulated",
+      "includesPrivateTaskOrAccountFields": false
+    },
+    "packagedIsolatedLaunch": true,
+    "publicUnauthenticatedEntries": [
+      {
+        "platform": "chaoxing",
+        "loginProbe": "logged-out"
+      },
+      {
+        "platform": "icourse",
+        "loginProbe": "unknown"
+      },
+      {
+        "platform": "zhihuishu",
+        "loginProbe": "logged-out"
+      }
+    ],
+    "syntheticShortSoak": {
+      "elapsedMs": 123089,
+      "samples": 24,
+      "webContentsDuringRun": 4,
+      "webContentsAfterCancel": 1
+    },
+    "compiledOutputsVerified": 6,
+    "acceptanceMaterialsDirectory": "release/acceptance-0.1.6-stability"
+  },
+  "awaiting": {
+    "realModelProviderConnectivity": "not run",
+    "authenticatedCoursesAndAccountIsolationAndRecovery": "pending",
+    "realCourseTwoHourRun": "pending",
+    "developerHostInstaller": "not run",
+    "cleanWindows10And11": "pending",
+    "githubRelease": "not published"
+  }
+}

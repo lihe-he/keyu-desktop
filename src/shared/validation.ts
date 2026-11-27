@@ -29,7 +29,7 @@ export const commandSchema = z.union([
  z.object({ type: z.literal('view.close'), platform }).strict(),
  z.object({ type: z.literal('view.check'), platform, accountId: id }).strict(),
  z.object({ type: z.literal('settings.update'), settings: z.object({ muteAll: z.boolean().optional(), audiblePlatform: platform.optional(), closeToTray: z.boolean().optional(), reminderEnabled: z.boolean().optional(), reminderTime: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), breakEnabled: z.boolean().optional(), breakMinutes: z.number().int().min(5).max(180).optional() }).strict() }).strict(),
- ...['notices.read','diagnostics.export','data.clear-history','app.quit'].map(type => z.object({ type: z.literal(type) }).strict()),
+ ...['notices.read','diagnostics.export','stability.start','stability.stop','data.clear-history','app.quit'].map(type => z.object({ type: z.literal(type) }).strict()),
  aiConnectionSchema.extend({ type: z.literal('ai.settings.save'), protocol: aiProtocolSchema, apiKey: aiKeySchema.optional() }).strict(),
  z.object({ type: z.literal('ai.ask'), protocol: aiProtocolSchema, mode: z.enum(aiModes), text: z.string().trim().min(1).max(aiInputLimit) }).strict(),
  ...['ai.settings.select','ai.settings.clear-key','ai.test'].map(type => z.object({ type: z.literal(type), protocol: aiProtocolSchema }).strict()),

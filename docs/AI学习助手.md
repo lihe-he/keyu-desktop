@@ -9,13 +9,15 @@
 
 | 接口协议 | 官方基础地址 | 完整请求路径 |
 |---|---|---|
-| OpenAI Chat Completions | `https://api.openai.com/v1` | `/v1/chat/completions` |
-| OpenAI Responses | `https://api.openai.com/v1` | `/v1/responses` |
-| Anthropic Messages | `https://api.anthropic.com/v1` | `/v1/messages` |
-| DeepSeek | `https://api.deepseek.com` | `/chat/completions` |
+| [OpenAI Chat Completions](https://github.com/openai/openai-node/blob/main/src/resources/chat/completions/completions.ts) | `https://api.openai.com/v1` | `/v1/chat/completions` |
+| [OpenAI Responses](https://github.com/openai/openai-node/blob/main/src/resources/responses/responses.ts) | `https://api.openai.com/v1` | `/v1/responses` |
+| [Anthropic Messages](https://github.com/anthropics/anthropic-sdk-typescript/blob/main/src/resources/messages/messages.ts) | `https://api.anthropic.com/v1` | `/v1/messages` |
+| [DeepSeek](https://api-docs.deepseek.com/api/create-chat-completion) | `https://api.deepseek.com` | `/chat/completions` |
 
 也可以粘贴所选协议的完整请求地址。例如本机 Ollama 如已启用兼容 Chat Completions 的接口，可使用 `http://127.0.0.1:11434/v1`。远端服务使用 HTTPS；网关需要的路径前缀一并保留。模型名称填写 API 返回的模型 ID。看到 401 / 403 时先检查密钥和模型权限，看到 404 时核对协议、地址中的 `/v1` 等前缀和模型 ID。
 
 四种配置可同时保存，单次发送使用当前选择的一种。切换后会带回该协议的已保存配置，并在重启后恢复上次选择。即使两个协议使用同一个域名，它们也分别保存密钥；更换地址后需要为新地址填写密钥。早期单协议原型的配置保留在 OpenAI Chat Completions 下。
+
+DeepSeek 与 Chat Completions 请求格式兼容，在这里仍有独立配置。兼容网关如果只提供 `/chat/completions`，选择 **OpenAI Chat Completions**；网关明确提供 `/responses` 时才选择 **OpenAI Responses**。
 
 密钥在本机加密保存。模型收到的是你主动填入的文字和该学习方式的提示；助手不会从课程网页、账号或登录会话自动取材。笔记和回复不保存为本地对话记录。当前支持手动发起的文字请求；点 **停止等待** 会中止客户端的请求，服务端计费以服务商规则为准。

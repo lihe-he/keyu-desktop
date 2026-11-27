@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { PlatformId, Task, Course, Chapter, Observation, Notice } from '../../shared/contracts'
+import type { PlatformId, Task, Course, Chapter, Observation, Notice, StudyInterval } from '../../shared/contracts'
 import { platformIds, terminalStatuses } from '../../shared/contracts'
 import type { Repository } from './repository'
 import { ManualPlaybackRequired } from './playback'
@@ -7,10 +7,11 @@ export interface PlaybackRuntime {
  open(task: Task, chapter: Chapter): Promise<void>; play(task: Task): Promise<void>; observe(task: Task): Promise<Observation>;
  waitForManualPlay(task: Task): Promise<Observation>; close(platform: PlatformId, taskId?: string): void; pause(task: Task, offerManualPlay?: boolean): Promise<void>;
 }
+interface PlaybackEvents { progress(interval: StudyInterval): void; chapterEnded(task: Task): void }
 export class TaskEngine {
  private enabled = new Set<PlatformId>(); private busy = new Set<PlatformId>(); private last = new Map<string, Observation>(); private failures = new Map<string, number>(); private uncertain = new Map<string, number>(); private settlingUntil = new Map<string, number>(); private transitioning = new Set<PlatformId>();
  private waitingForManualPlay = new Set<string>()
- constructor(private repo: Repository, private runtime: PlaybackRuntime, private changed: ()=>void, private notify: (notice: Notice)=>void, private clock: ()=>number = Date.now) {}
+ constructor(private repo: Repository, private runtime: PlaybackRuntime, private changed: ()=>void, private notify: (notice: Notice)=>void, private clock: ()=>number = Date.now, private events?: PlaybackEvents) {}
  private save(t: Task): void { t.updatedAt=this.clock(); this.repo.saveTask(t); this.changed() }
  private notice(title: string, body: string): void { const n:Notice={id:randomUUID(),level:'warning',title,body,createdAt:this.clock(),read:false}; this.repo.saveNotice(n);this.notify(n);this.changed() }
  private forget(id:string):void {this.last.delete(id);this.failures.delete(id);this.uncertain.delete(id);this.settlingUntil.delete(id)}
@@ -142,11 +143,14 @@ export class TaskEngine {
   if(previous?.state==='playing'&&['playing','ended'].includes(obs.state)){
    const wall=obs.observedAt-previous.observedAt;const media=(obs.currentTime-previous.currentTime)*1000
    // Polling gaps, seeking and stalled media are not counted as study time.
-   if(wall>0&&wall<=10000&&media>0&&media<=wall*1.5+500)this.repo.addInterval({taskId:t.id,platform:t.platform,start:obs.observedAt-Math.min(wall,media),end:obs.observedAt})
+   if(wall>0&&wall<=10000&&media>0&&media<=wall*1.5+500){
+    const interval={taskId:t.id,platform:t.platform,start:obs.observedAt-Math.min(wall,media),end:obs.observedAt}
+    this.repo.addInterval(interval);this.events?.progress(interval)
+   }
   }
   this.last.set(t.id,obs);t.playbackState=obs.state;t.observedAt=obs.observedAt;t.currentTime=obs.currentTime;t.duration=obs.duration;t.platformCompletion=obs.completion
   if(obs.state==='ended'){
-   t.playbackEnded=true;t.chapters[t.chapterIndex].completion=obs.completion;this.save(t)
+   t.playbackEnded=true;t.chapters[t.chapterIndex].completion=obs.completion;this.save(t);this.events?.chapterEnded(t)
    if(t.chapterIndex+1<t.chapters.length){
     t.chapterIndex++;t.currentTime=0;t.duration=0;t.playbackEnded=false;this.save(t);await this.launch(t)
    }else{
