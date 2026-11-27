@@ -1,3 +1,5 @@
+import type { AiCommand } from './ai'
+
 export const platformIds = ['chaoxing', 'icourse', 'zhihuishu'] as const
 export type PlatformId = typeof platformIds[number]
 export type Completion = 'complete' | 'incomplete' | 'unknown'
@@ -41,6 +43,7 @@ export type Command =
  | { type: 'diagnostics.export' }
  | { type: 'data.clear-history' }
  | { type: 'app.quit' }
+ | AiCommand
 export interface Bounds { x: number; y: number; width: number; height: number }
 export type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string }
 export interface DesktopBridge { snapshot(): Promise<Result<Snapshot>>; command<T = unknown>(command: Command): Promise<Result<T>>; onSnapshot(listener: (snapshot: Snapshot) => void): () => void }

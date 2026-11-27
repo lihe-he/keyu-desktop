@@ -1,6 +1,6 @@
 # 课屿 · Keyu Desktop
 
-工作区版本 0.1.5（开发预览版，真实课程与完整首版验收未完成）。当前应用窗口、安装包与本地数据标识仍沿用“网课助手 / CampusCourseDesktop”，以保持升级兼容。
+工作区版本 0.1.6（开发候选，最新已发布预览版为 0.1.5；真实课程与完整首版验收未完成）。当前应用窗口、安装包与本地数据标识仍沿用“网课助手 / CampusCourseDesktop”，以保持升级兼容。
 
 原仓库规划完整保留在 [PRODUCT_PLAN.md](PRODUCT_PLAN.md)；它是历史规划，不是已实现功能清单。实际范围以本 README、使用说明及真实平台兼容性报告为准。
 
@@ -8,6 +8,10 @@
 
 > **重要：这是可运行的开发预览版，不是已经通过三平台真实课程验收的正式版。**
 > 三个平台的候选适配器已经接入同一任务引擎，但真实账号、课程目录、播放器、切章和完成状态仍需要本机逐项验证。模拟测试不代表真实平台兼容。不要用于无人值守的重要课程任务。
+
+## 0.1.6 AI 学习助手
+
+左侧新增“AI 学习助手”，可用你填写的笔记解释概念、整理复习提纲或生成自测题。支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 DeepSeek。每种协议独立保存地址、模型与密钥，切换后即可使用。配置步骤见 [AI 学习助手](docs/AI学习助手.md)。
 
 ## 0.1.5 个人课程读取修复
 
@@ -43,7 +47,7 @@
 
 ## 已实现
 
-- 六个页面：学习首页、账号管理、我的课程、学习工作台、任务中心、记录与设置。
+- 七个页面：学习首页、账号管理、我的课程、学习工作台、任务中心、AI 学习助手、记录与设置。
 - 学习通 / 中国大学 MOOC / 智慧树三个候选页面适配器；无可靠结构时停止并提示。
 - 同平台多账号独立持久化会话；每个平台一个执行通道，最多三个任务同时运行。
 - 可见网页课程 / 章节读取、真实 HTML 媒体播放、章节身份核对、允许时顺序切章。
@@ -92,7 +96,8 @@ pnpm exec playwright test --project=desktop '--reporter=list,json'
 # 短时合成检查；如需两小时合成检查，先移除 CAMPUS_SOAK_MS
 $env:CAMPUS_SOAK_MS='120000'
 pnpm exec playwright test --project=soak --reporter=list
-$deliveryCandidate = 'release/candidate-0.1.5-' + (Get-Date -Format 'yyyyMMdd-HHmmss')
+$deliveryVersion = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+$deliveryCandidate = "release/candidate-$deliveryVersion-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
 if (Test-Path -LiteralPath $deliveryCandidate) { throw '候选目录已存在，请选择新的目录，不覆盖已有产物。' }
 pnpm exec electron-builder --win nsis --x64 --config.directories.output=$deliveryCandidate
 node scripts/packaged-smoke.cjs "$deliveryCandidate/win-unpacked/CampusCourseDesktop.exe"
@@ -100,7 +105,7 @@ node scripts/packaged-smoke.cjs "$deliveryCandidate/win-unpacked/CampusCourseDes
 node scripts/public-entry-smoke.cjs "$deliveryCandidate/win-unpacked/CampusCourseDesktop.exe"
 node scripts/verify-release.cjs "$deliveryCandidate/win-unpacked"
 if ($LASTEXITCODE -ne 0) { throw '交付一致性校验未通过，停止安装校验与发布。' }
-node scripts/install-smoke.cjs --installer "$deliveryCandidate/CampusCourseDesktop-Setup-0.1.5-x64.exe"
+node scripts/install-smoke.cjs --installer "$deliveryCandidate/CampusCourseDesktop-Setup-$deliveryVersion-x64.exe"
 # 任意校验失败时停止，不执行源码打包与发布
 if ($LASTEXITCODE -ne 0) { throw '安装校验未通过，停止发布。' }
 python scripts/source-bundle.py

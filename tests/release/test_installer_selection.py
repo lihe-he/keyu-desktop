@@ -183,7 +183,8 @@ class CandidateSelection(unittest.TestCase):
             (self.root / 'reports' / name).write_text(json.dumps(report), encoding='utf-8')
         prior = self.root / 'release/SHA256SUMS.txt'
         prior.write_bytes(b'explicit-prior-release-checksums')
-        with patch.object(bundle, 'ROOT', self.root), patch.object(bundle, 'read_json', side_effect=reports.__getitem__):
+        with (patch.object(bundle, 'ROOT', self.root), patch.object(bundle, 'VERSION', self.identity['version']),
+              patch.object(bundle, 'read_json', side_effect=reports.__getitem__)):
             with contextlib.redirect_stdout(io.StringIO()):
                 bundle.main()
             source_archive = self.candidate.parent / 'CampusCourseDesktop-Source-0.1.5.zip'

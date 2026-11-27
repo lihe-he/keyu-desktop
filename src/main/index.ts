@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification, dialog, powerMonitor, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, ipcMain, Menu, Tray, nativeImage, Notification, dialog, powerMonitor, safeStorage, type IpcMainInvokeEvent } from 'electron'
 import { join, isAbsolute } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { writeFile } from 'node:fs/promises'
@@ -14,6 +14,7 @@ import { BrowserRuntime } from './runtime'
 import { TaskEngine } from './core/engine'
 import { aggregateIntervals, localDayStart } from './core/stats'
 import { ReminderService } from './core/reminders'
+import { AiAssistant } from './core/ai'
 import { setupFixtureSession } from './testing/fixtures'
 import { verificationProfilePath } from './core/verification-profile'
 const fixtureMode=!app.isPackaged&&process.env.CAMPUS_TEST_MODE==='1'
@@ -28,6 +29,10 @@ app.setAppUserModelId('cn.campuscourse.desktop')
 if(!fixtureMode&&!app.requestSingleInstanceLock()){app.quit()}else{void app.whenReady().then(boot).catch(error=>{dialog.showErrorBox('网课助手无法启动','未修改或清空你的数据。请保留数据目录并联系开发者。\n'+redact(String(error)));app.exit(1)})}
 async function boot():Promise<void>{
  const store=new Store(join(app.getPath('userData'),'campus.sqlite3'))
+ const ai=new AiAssistant(join(app.getPath('userData'),'ai-provider.json'),{
+  isEncryptionAvailable:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),
+  encryptString:value=>safeStorage.encryptString(value),decryptString:value=>safeStorage.decryptString(value)
+ })
  const icon=join(__dirname,'../../resources/icon.png')
  const window=new BrowserWindow({width:1340,height:880,minWidth:1080,minHeight:720,show:false,backgroundColor:'#f6f8fb',title:'网课助手',autoHideMenuBar:true,icon,webPreferences:{preload:join(__dirname,'../preload/index.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:!app.isPackaged}})
  Menu.setApplicationMenu(null)
@@ -73,6 +78,13 @@ async function boot():Promise<void>{
    case 'view.navigate':return runtime.navigate(command.platform,command.action)
    case 'view.close':{if(store.tasks().some(t=>t.platform===command.platform&&t.status==='running'))throw new Error('请先暂停该平台任务再关闭页面。');runtime.close(command.platform);return null}
    case 'settings.update':{const next=reminders.updateSettings(command.settings);runtime.setAudio(next.muteAll,next.audiblePlatform);return null}
+   case 'ai.settings.read':return ai.settings()
+   case 'ai.settings.select':return ai.select(command.protocol)
+   case 'ai.settings.save':return ai.configure(command.protocol,command,command.apiKey)
+   case 'ai.settings.clear-key':return ai.clearKey(command.protocol)
+   case 'ai.test':return ai.test(command.protocol)
+   case 'ai.ask':return ai.ask(command.protocol,command.mode,command.text)
+   case 'ai.cancel':ai.cancel();return null
    case 'notices.read':store.readNotices();return null
    case 'data.clear-history':store.clearHistory();return null
    case 'diagnostics.export':{
@@ -93,11 +105,11 @@ async function boot():Promise<void>{
  window.on('minimize',()=>runtime.windowHidden());window.on('restore',()=>runtime.windowShown());window.on('show',()=>runtime.windowShown())
  app.on('second-instance',()=>{window.show();window.focus()})
  const tick=setInterval(()=>{if(lifecycle==='ready'){void engine.tick().catch(()=>warn('任务状态检查失败，已保留本地记录。'));void runtime.guardBrowsing();reminders.tick();broadcast()}},2500)
- const suspend=()=>{lifecycle='suspending';void engine.interrupt('电脑已休眠，请在唤醒后确认恢复。').finally(broadcast)}
+ const suspend=()=>{lifecycle='suspending';ai.cancel();void engine.interrupt('电脑已休眠，请在唤醒后确认恢复。').finally(broadcast)}
  const resume=()=>{lifecycle='ready';reminders.tick();warn('电脑已唤醒，请检查网络并确认恢复学习任务。');broadcast()}
  powerMonitor.on('suspend',suspend);powerMonitor.on('resume',resume)
  async function quit():Promise<void>{
-  if(quitting)return;quitting=true;lifecycle='quitting';clearInterval(tick);if(flushTimer)clearTimeout(flushTimer)
+  if(quitting)return;quitting=true;lifecycle='quitting';ai.cancel();clearInterval(tick);if(flushTimer)clearTimeout(flushTimer)
   try{await engine.interrupt('应用已退出，请确认恢复并重新核对平台状态。');runtime.closeAll();store.close()}finally{tray.destroy();readyToQuit=true;app.quit()}
  }
  app.on('before-quit',event=>{if(!readyToQuit){event.preventDefault();void quit()}})

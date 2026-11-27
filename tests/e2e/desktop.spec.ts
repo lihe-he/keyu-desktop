@@ -1,5 +1,7 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtemp, mkdir, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
 import { join } from 'node:path'
 import type { Command, Snapshot } from '../../src/shared/contracts'
 import { platformOf } from '../../src/shared/platforms'
@@ -12,6 +14,134 @@ async function command(c:Command):Promise<any>{const r=await page.evaluate(c=>wi
 async function snapshot():Promise<Snapshot>{return page.evaluate(async()=>{const r=await window.campus.snapshot();if(!r.ok)throw Error(r.error);return r.data})}
 test.beforeEach(async()=>{await mkdir('.test-data',{recursive:true});data=await mkdtemp(join(process.cwd(),'.test-data','e2e-'));await launch()})
 test.afterEach(async()=>{await app?.close()})
+
+test('AI study assistant routes all four protocols and keeps their keys isolated across restarts',async({},testInfo)=>{
+ const requests:{path:string|undefined;authorization:string|undefined;apiKey:unknown;version:unknown;cookie:string|undefined;body:any}[]=[]
+ const notes='二分查找每次排除一半候选。',slowNotes='测试中止等待。',testPrompt='请回复：连接正常。'
+ let slowClosed=false
+ const server=createServer(async(request,response)=>{
+  const chunks:Buffer[]=[];for await(const chunk of request)chunks.push(chunk)
+  const body=JSON.parse(Buffer.concat(chunks).toString('utf8'))
+  const responses=request.url==='/v1/responses',anthropic=request.url==='/v1/messages'
+  const input=responses?body.input:body.messages?.at(-1)?.content
+  requests.push({path:request.url,authorization:request.headers.authorization,apiKey:request.headers['x-api-key'],version:request.headers['anthropic-version'],cookie:request.headers.cookie,body})
+  if(input===slowNotes){response.once('close',()=>{slowClosed=true});return}
+  response.setHeader('Content-Type','application/json')
+  const content=input===testPrompt?'连接正常。':'复习提纲：二分查找要求数据有序。\n<b>模型返回的普通文本</b>'
+  response.end(JSON.stringify(responses?{output:[{type:'message',role:'assistant',content:[{type:'output_text',text:content}]}]}:
+   anthropic?{content:[{type:'text',text:content}]}:{choices:[{message:{content}}]}))
+ })
+ server.listen(0,'127.0.0.1');await once(server,'listening')
+ try{
+  const address=server.address();if(!address||typeof address==='string')throw new Error('Expected a local test server')
+  const origin=`http://127.0.0.1:${address.port}`,base=`${origin}/v1`
+  const profiles=[
+   {protocol:'openai-chat',path:'/v1/chat/completions',base},
+   {protocol:'openai-responses',path:'/v1/responses',base},
+   {protocol:'anthropic',path:'/v1/messages',base},
+   {protocol:'deepseek',path:'/chat/completions',base:origin}
+  ]
+  const keyFor=(protocol:string)=>`e2e-key-${protocol}-fixture`
+  const modelFor=(protocol:string)=>`fixture-${protocol}`
+  const openAi=()=>page.getByRole('navigation',{name:'主导航'}).getByRole('button',{name:'AI 学习助手'}).click()
+  const text=()=>page.getByLabel('笔记或问题')
+  const send=()=>page.getByRole('button',{name:'发送给 AI'})
+  const protocolPicker=()=>page.getByLabel('接口协议')
+  const apiKey=()=>page.getByLabel('API 密钥')
+  const checkConnection=async()=>{
+   await page.getByRole('button',{name:'测试连接'}).click()
+   await expect(page.getByText('连接成功，模型已返回文字。')).toBeVisible()
+  }
+  const choose=async(protocol:string)=>{
+   await protocolPicker().selectOption(protocol)
+   await expect(protocolPicker()).toBeEnabled()
+   await expect(protocolPicker()).toHaveValue(protocol)
+  }
+  const save=async(protocol:string,path:string)=>{
+   await page.getByLabel('API 基础地址').fill(`${origin}${path}`)
+   await page.getByLabel('模型名称').fill(modelFor(protocol))
+   await apiKey().fill(keyFor(protocol))
+   await page.getByRole('button',{name:'保存配置'}).click()
+   await expect(page.getByText('模型配置已保存。')).toBeVisible()
+   await expect(apiKey()).toHaveValue('')
+   await expect(page.getByText(`${origin}${path}`,{exact:true})).toBeVisible()
+  }
+  await command({type:'account.add',platform:'chaoxing',label:'仅保留在本机的测试账号'})
+  await openAi();await expect(page.getByRole('heading',{name:'AI 学习助手'})).toBeVisible()
+  await expect(protocolPicker()).toHaveValue('openai-chat')
+  await expect(page.getByLabel('API 基础地址')).toHaveValue('https://api.openai.com/v1')
+  await expect(send()).toBeDisabled()
+  await save(profiles[0].protocol,profiles[0].path)
+  await text().fill(notes)
+  await expect(text()).toHaveValue(notes)
+  expect(requests).toHaveLength(0)
+  await checkConnection()
+  expect(requests).toHaveLength(1)
+  expect(requests[0].body.messages[1].content).toBe(testPrompt)
+
+  await page.getByLabel('学习方式').selectOption('outline')
+  const reply=()=>page.getByRole('region',{name:'AI 回复'})
+  for(const [index,{protocol,path,base:expectedBase}] of profiles.entries()){
+   if(index){
+    await choose(protocol)
+    await expect(reply()).toHaveCount(0)
+    await expect(page.getByLabel('模型名称')).toHaveValue('')
+    await expect(send()).toBeDisabled()
+    await save(protocol,path)
+   }
+   await expect(page.getByLabel('API 基础地址')).toHaveValue(expectedBase)
+   await expect(text()).toHaveValue(notes)
+   await send().click()
+   await expect(reply()).toContainText('复习提纲：二分查找要求数据有序。')
+   await expect(reply()).toContainText('<b>模型返回的普通文本</b>');await expect(reply().locator('b')).toHaveCount(0)
+   expect(requests).toHaveLength(index+2)
+   const user={role:'user',content:notes},system=expect.stringContaining('复习提纲'),model=modelFor(protocol)
+   const body=protocol==='openai-responses'?{model,stream:false,store:false,instructions:system,input:notes}:
+    protocol==='anthropic'?{model,stream:false,max_tokens:expect.any(Number),system,messages:[user]}:
+     {model,stream:false,messages:[{role:'system',content:system},user]}
+   expect(requests[index+1]).toEqual({path,authorization:protocol==='anthropic'?undefined:`Bearer ${keyFor(protocol)}`,
+    apiKey:protocol==='anthropic'?keyFor(protocol):undefined,version:protocol==='anthropic'?'2023-06-01':undefined,cookie:undefined,body})
+  }
+  const atRest=await readFile(join(data,'ai-provider.json'),'utf8'),saved=JSON.parse(atRest)
+  for(const {protocol} of profiles){
+   expect(atRest).not.toContain(keyFor(protocol))
+   expect(saved.connections[protocol].encryptedKey).toEqual(expect.any(String))
+  }
+  expect(JSON.stringify(await snapshot())).not.toMatch(/e2e-key|encryptedKey/)
+  expect(JSON.stringify(await command({type:'ai.settings.read'}))).not.toMatch(/e2e-key|encryptedKey/)
+  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(window=>window.getTitle()==='网课助手')?.setSize(1080,720))
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
+  await page.screenshot({path:testInfo.outputPath('ai-assistant.png')})
+
+  await app.close();await launch();await openAi()
+  await expect(protocolPicker()).toHaveValue('deepseek')
+  await expect(page.getByLabel('API 基础地址')).toHaveValue(origin)
+  await expect(text()).toHaveValue('')
+  await expect(reply()).toHaveCount(0)
+  expect(requests).toHaveLength(5)
+  await checkConnection()
+  expect(requests.at(-1)?.authorization).toBe(`Bearer ${keyFor('deepseek')}`)
+
+  await choose('openai-chat');await expect(page.getByLabel('API 基础地址')).toHaveValue(base)
+  await page.getByLabel('API 基础地址').fill(base+'/different')
+  await expect(page.getByRole('button',{name:'测试连接'})).toBeDisabled()
+  await page.getByRole('button',{name:'保存配置'}).click()
+  await expect(page.getByRole('button',{name:'清除密钥'})).toHaveCount(0)
+  await checkConnection()
+  expect(requests.at(-1)).toMatchObject({path:'/v1/different/chat/completions',authorization:undefined})
+
+  await choose('openai-responses')
+  await text().fill(slowNotes);await expect(text()).toHaveValue(slowNotes);await send().click()
+  await expect.poll(()=>requests.at(-1)?.body.input).toBe(slowNotes)
+  expect(requests.at(-1)).toMatchObject({path:'/v1/responses',authorization:`Bearer ${keyFor('openai-responses')}`})
+  await page.getByRole('button',{name:'停止等待'}).click()
+  await expect(page.getByRole('alert')).toHaveText('已停止等待模型回复。')
+  await expect.poll(()=>slowClosed).toBe(true)
+  await expect(send()).toBeEnabled()
+ }finally{
+  server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()))
+ }
+})
 
 test('signed original-page buttons switch A to B to A and keep the chapters separate',async()=>{
  const a=await command({type:'account.add',platform:'chaoxing',label:'v24切换测试'})
@@ -134,15 +264,27 @@ test('v24 signed directory import resolves the current entry without storing cre
  const currentId=await app.evaluate((_e,id)=>(globalThis as any).__campusTest.runtime.contentsFor(id).id,a.id)
  await command({type:'course.open',courseId:course.id})
  expect(await app.evaluate((_e,id)=>(globalThis as any).__campusTest.runtime.contentsFor(id).id,a.id)).toBe(currentId)
- await command({type:'view.navigate',platform:'chaoxing',action:'home'})
- await expect.poll(async()=>command({type:'courses.refresh',accountId:a.id})).toBe(1)
+ const reopenDirectory=async()=>{
+  await command({type:'view.navigate',platform:'chaoxing',action:'home'})
+  // A committed main frame does not mean the nested directory finished loading.
+  await expect.poll(()=>app.evaluate(async(_e,id)=>{
+   await new Promise<void>(r=>setImmediate(r));const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+   if(wc.isLoading())return false
+   const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.includes('/wfw/courselist/course3'))
+   return frame?.executeJavaScript('document.readyState === "complete" && !!document.querySelector("#stuCourseList h3 a")').catch(()=>false)??false
+  },a.id)).toBe(true)
+  expect(await command({type:'courses.refresh',accountId:a.id})).toBe(1)
+ }
+ await reopenDirectory()
  // A normal target=_blank course link belongs in the account view, not a login popup.
  await app.evaluate(async(_e,id)=>{await new Promise<void>(r=>setImmediate(r));const wc=(globalThis as any).__campusTest.runtime.contentsFor(id);const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.includes('/wfw/courselist/course3'));await frame.executeJavaScript('document.querySelector("#stuCourseList h3 a").click()')},a.id)
- await expect.poll(async()=>app.evaluate(async(_e,id)=>{await new Promise<void>(r=>setImmediate(r));return (globalThis as any).__campusTest.runtime.contentsFor(id).getURL()},a.id)).toContain('/visit/stucoursemiddle')
+ await expect.poll(async()=>app.evaluate(async(_e,id)=>{
+  await new Promise<void>(r=>setImmediate(r));const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  return !wc.isLoading()&&wc.getURL().includes('/visit/stucoursemiddle')
+ },a.id)).toBe(true)
  expect(await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().length)).toBe(1)
  // Reopen the directory to exercise the supported course command once more.
- await command({type:'view.navigate',platform:'chaoxing',action:'home'})
- await expect.poll(async()=>command({type:'courses.refresh',accountId:a.id})).toBe(1)
+ await reopenDirectory()
  await command({type:'course.open',courseId:course.id});await command({type:'course.chapters',courseId:course.id});await command({type:'task.add',courseId:course.id,chapterIds:[]})
  const stored=await app.evaluate(async()=>{await new Promise<void>(r=>setImmediate(r));const s=(globalThis as any).__campusTest.store;return JSON.stringify({courses:s.courses(),tasks:s.tasks(),logs:s.logs(),notices:s.notices()})})
  expect(stored).not.toMatch(/ckenc|space_token|synthetic-signature|synthetic-context/)
