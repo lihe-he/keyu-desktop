@@ -54,6 +54,19 @@
       "webContentsDuringRun": 4,
       "webContentsAfterCancel": 1
     },
+    "syntheticTwoHourSoak": {
+      "kind": "synthetic-fixture-NOT-real-platform",
+      "startedAt": "2026-11-27T03:50:07.352Z",
+      "passed": true,
+      "elapsedMs": 7201166,
+      "samples": 1421,
+      "maxSampleGapMs": 6767,
+      "webContentsDuringRun": 4,
+      "webContentsAfterCancel": 1,
+      "compiledOutputsMatchedCandidate": 6,
+      "testDefinitionSha256": "49586c6dccbc8c815a18a01472bddeb2c3c612d9e94116d37088231517cd8097",
+      "rawReportSha256": "81891715ebccaf001a80327976cd7d93ebacec42d4c35d935403b3b6984de71f"
+    },
     "compiledOutputsVerified": 6,
     "acceptanceMaterialsDirectory": "release/acceptance-0.1.6-stability"
   },
