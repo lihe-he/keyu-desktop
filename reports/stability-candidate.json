@@ -6,6 +6,7 @@
   "unpackedDirectory": "release/candidate-0.1.6-stability/win-unpacked",
   "installerPath": "release/candidate-0.1.6-stability/CampusCourseDesktop-Setup-0.1.6-x64.exe",
   "installerSha256": "24b15bf8614d02a327053f71c555f8582dbee5d4b79f2aa77b93a2957a52527c",
+  "portableExecutableSha256": "caa0a6f81a4b7c4277c896c78dccc599cb86b83c899be33bc9064e69f0bee54e",
   "appAsarSha256": "027f4d8a19d276ede6ac078a997125ab8e8be0bef47bd37e8671f8bb60e1daf5",
   "checks": {
     "typecheck": "passed",

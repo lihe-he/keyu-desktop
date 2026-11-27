@@ -1,6 +1,8 @@
 # 网课助手 0.1.6 · 干净 Windows 人工验收
 
-本说明用于专用的 Windows 10 / Windows 11 x64 测试机或虚拟机。验收材料准备成功仅表示安装包已复制且摘要一致，不表示安装、启动或升级通过；不能替代 `install-smoke`、真实课程、真实两小时或账号隔离验收记录。
+开发和日常使用不需要虚拟机。发布前需要在干净的 Windows 10 / Windows 11 x64 环境中验证安装、启动、升级和卸载，避免开发机上已有的工具、依赖或旧数据掩盖安装包问题。优先复用现有的、授权有效的专用实体测试机；虚拟机只是没有合适实体测试机时的备选。
+
+验收材料准备成功仅表示安装包已复制且摘要一致，不表示安装、启动或升级通过；不能替代 `install-smoke`、真实课程、真实两小时或账号隔离验收记录。
 
 本轮分别验收 Windows 10 与 Windows 11。Windows Sandbox 使用与宿主对应的系统，不能用一份 Sandbox 结果代替两个系统；启动隔离环境本身也不代表完成验收。
 
@@ -8,9 +10,9 @@
 
 ## 准备测试环境
 
-1. 使用独立测试机或干净虚拟机快照，记录 Windows 版本、构建号和 x64 架构。不要在日常电脑或用户正式安装上执行安装、升级、卸载。
+1. 使用干净的专用测试机，或使用经确认的现有干净虚拟机快照，记录 Windows 版本、构建号和 x64 架构。使用虚拟机时一次只运行一台；环境不合格时先停机记录原因，不反复重建或克隆。不要在日常电脑或用户正式安装上执行安装、升级、卸载。
 2. 环境中没有 Node.js、Java、独立数据库或项目开发工具；确认“已安装应用”以及可用命令，记录实际检查结果。应用应该只依赖安装包自带运行时。命令不在 PATH 中不能单独证明未安装。
-3. 确认没有“网课助手 / CampusCourseDesktop”安装项和运行进程。发现已有应用就改用新的干净快照，不卸载来历不明的安装，不结束用户进程。
+3. 确认没有“网课助手 / CampusCourseDesktop”安装项和运行进程。发现已有应用就换用干净的专用测试机，或恢复干净快照；不卸载来历不明的安装，不结束用户进程。
 4. 将验收目录复制到测试环境，例如 `C:\KeyuAcceptance\Materials`。测试机自行操作，宿主的日常安装和 AppData 不参与验收；不要映射宿主账号数据目录。
 5. 对当前候选安装包运行以下只读命令，将输出与同目录 `SHA256SUMS.txt` 对照。两者相同只证明拿到了同一文件。
 
@@ -19,6 +21,14 @@ Get-FileHash -LiteralPath 'C:\KeyuAcceptance\Materials\CampusCourseDesktop-Setup
 ```
 
 保持正常系统安全配置；若系统阻止运行，记录具体提示和候选摘要，不关闭安全功能来取得“通过”。本说明不要求真实网课账号、密码、扫码或验证码。
+
+开始前在 Windows 的“激活”设置中确认系统状态。评估版可用微软文档中的[只读到期查询](https://learn.microsoft.com/en-us/windows-server/get-started/activation-slmgr-vbs-options)，它不执行激活：
+
+```powershell
+cscript.exe //NoLogo "$env:windir\System32\slmgr.vbs" /xpr
+```
+
+桌面提示许可证过期或查询显示通知模式时，先记录系统版本和许可状态，暂停安装验收。微软说明[未激活或过期的评估版可能每小时关机](https://www.microsoft.com/en-us/evalcenter/download-windows-11-enterprise)。请按官方流程处理许可，或使用已有的正常授权测试机；不要修改系统时间或关闭安全功能。报告不包含产品密钥、完整设备标识或账户信息。
 
 ## 记录安装前基线
 
@@ -32,7 +42,7 @@ $keyuRecord = @{ Scenario = 'Fresh'; ProfileId = $testProfileId; InstallDirector
 .\record-clean-windows.ps1 @keyuRecord -Stage Baseline
 ```
 
-基线若列出 `Machine mismatches`，保留该结果，先解决对应项再开始新的干净测试。例如 `registered-installation-present` 表示已发现课屿安装项，需换专用干净快照。取证脚本用 [Windows 产品类型与构建号](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) 区分 Windows 客户端和 Server，并用 [处理器架构](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor) 排除 ARM64、32 位环境。工具检测覆盖常用命令和安装项，仍需人工确认快照干净。
+基线若列出 `Machine mismatches`，保留该结果，先解决对应项再开始新的干净测试。例如 `registered-installation-present` 表示已发现课屿安装项，需换用干净的专用测试机或恢复干净快照。取证脚本用 [Windows 产品类型与构建号](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) 区分 Windows 客户端和 Server，并用 [处理器架构](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor) 排除 ARM64、32 位环境。工具检测覆盖常用命令和安装项，仍需人工确认环境干净。
 
 ## 首次安装与实际启动
 
@@ -67,10 +77,10 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 ## 0.1.4 → 0.1.6 跨版本升级
 
-这一项在另一个干净快照或专用测试机执行，避免把已装 `0.1.6` 的降级当作升级验收。
+这一项从干净快照或专用测试机开始，避免把已装 `0.1.6` 的降级当作升级验收。可以复用同一台虚拟机：首次安装场景结束后先将证据分别保存到虚拟磁盘之外，再恢复安装前快照，为升级使用新的 UUID 和证据文件。无需克隆虚拟机。
 
 1. 从项目的 [v0.1.4 官方 Release](https://github.com/lihe-he/keyu-desktop/releases/tag/v0.1.4) 取得 `CampusCourseDesktop-Setup-0.1.4-x64.exe`，放在这次测试的材料目录。保留本轮 `SHA256SUMS.txt`；旧版摘要已经单独写入 `candidate-evidence.json`，基线会核对两份安装包。
-2. 在新的干净快照中重新执行基线步骤，生成新的 UUID，将 `$keyuRecord` 的 `Scenario` 改为 `Upgrade`、`InstallDirectory` 改为 `C:\KeyuAcceptance\UpgradeInstalled`，执行 `Baseline` 后再安装 `0.1.4`。`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
+2. 在干净环境中重新执行基线步骤，生成新的 UUID，将 `$keyuRecord` 的 `Scenario` 改为 `Upgrade`、`InstallDirectory` 改为 `C:\KeyuAcceptance\UpgradeInstalled`，执行 `Baseline` 后再安装 `0.1.4`。`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
 3. 使用同样的 `--campus-verification-profile=<UUID>` 参数启动 `0.1.4`，记录实际显示的版本，添加纯测试账号备注“升级临时账号”，改变并记录普通设置，正常保存退出。执行 `.\record-clean-windows.ps1 @keyuRecord -Stage LegacyInstalled`。
 4. 确认应用已退出后，运行当前 `0.1.6` 候选安装包，选同一安装目录，不先卸载旧版。
 5. 复用升级测试 UUID 启动已安装程序，确认版本从 `0.1.4` 变为 `0.1.6`，临时账号备注和设置仍在。记录旧安装包、新候选各自摘要以及实际起止版本。两个版本号不同且保留检查通过，才认定本项升级通过。
