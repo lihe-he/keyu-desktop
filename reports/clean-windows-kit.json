@@ -1,0 +1,21 @@
+{
+  "kind": "acceptance-materials-and-developer-host-preflight",
+  "candidateVersion": "0.1.6",
+  "candidateCommit": "d3f9ce6bcf62f806581b326d366ec3f73b5c875d",
+  "kitDirectory": "release/acceptance-0.1.6-manual-play-evidence-r2",
+  "candidateInstallerSha256": "4a9f3777c203dc7469c13476172d82afe9ca9bc2c996b7514f6312af66a8e423",
+  "candidateAppAsarSha256": "598ec382eb709f94868a227f6f77f53f2ac7d5222b369b1135d20022383f2f83",
+  "publishedUpgradeStartVersion": "0.1.4",
+  "publishedUpgradeStartSha256": "518cc9cfa5a432f90b70f63d9518e20690a88da67e0d83aa7d6f53ffc28ec926",
+  "offlineReleaseChecksPassed": 45,
+  "developerHostBaseline": {
+    "family": "Windows 11",
+    "build": 26200,
+    "x64": true,
+    "existingApplicationVersion": "0.1.4",
+    "machineMismatches": ["development-tools-detected", "registered-installation-present"],
+    "installerExecuted": false
+  },
+  "cleanWindows10X64Acceptance": "pending",
+  "cleanWindows11X64Acceptance": "pending"
+}

@@ -6,7 +6,9 @@ param(
 
     [Parameter(Mandatory = $true)]
     [ValidateNotNullOrEmpty()]
-    [string]$OutputDirectory
+    [string]$OutputDirectory,
+
+    [string]$IntegrityReportPath
 )
 
 Set-StrictMode -Version Latest
@@ -76,10 +78,16 @@ $kitInstaller = Resolve-CheckedAbsolutePath $InstallerPath
 $kitOutput = Resolve-CheckedAbsolutePath $OutputDirectory
 $kitManifest = Join-Path -Path $kitProjectRoot -ChildPath 'package.json'
 $kitGuide = Join-Path -Path $kitProjectRoot -ChildPath 'docs\干净Windows验收.md'
+$kitRecorder = Join-Path -Path $kitProjectRoot -ChildPath 'scripts\record-clean-windows.ps1'
+$kitProof = if ($IntegrityReportPath) { Resolve-CheckedAbsolutePath $IntegrityReportPath } else { Join-Path $kitProjectRoot 'reports\release-integrity.json' }
+$kitUnpacked = Join-Path (Split-Path -LiteralPath $kitInstaller) 'win-unpacked'
+$kitAsar = Join-Path $kitUnpacked 'resources\app.asar'
 
 Assert-WithinRelease $kitInstaller $kitReleaseRoot
 Assert-WithinRelease $kitOutput $kitReleaseRoot
-foreach ($kitPath in @($kitProjectRoot, $kitReleaseRoot, $kitInstaller, $kitOutput, $kitManifest, $kitGuide)) {
+$kitProjectPrefix = $kitProjectRoot.TrimEnd([char[]]'\/') + [IO.Path]::DirectorySeparatorChar
+if (-not $kitProof.StartsWith($kitProjectPrefix, [StringComparison]::OrdinalIgnoreCase)) { throw '一致性报告必须位于项目目录内。' }
+foreach ($kitPath in @($kitProjectRoot, $kitReleaseRoot, $kitInstaller, $kitOutput, $kitManifest, $kitGuide, $kitRecorder, $kitProof, $kitAsar)) {
     Assert-NoReparsePoints $kitPath
 }
 if (-not (Get-Item -LiteralPath $kitReleaseRoot -Force).PSIsContainer) {
@@ -96,6 +104,14 @@ if ($kitInstallerEntry.Name -cne $kitInstallerName) {
 }
 if ((Get-Item -LiteralPath $kitGuide -Force).PSIsContainer) { throw '验收说明必须是文件。' }
 $kitSourceHash = (Get-FileHash -LiteralPath $kitInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
+$kitAsarHash = (Get-FileHash -LiteralPath $kitAsar -Algorithm SHA256).Hash.ToLowerInvariant()
+$kitIdentity = Get-Content -Raw -Encoding UTF8 -LiteralPath $kitProof | ConvertFrom-Json
+$kitRelativeInstaller = $kitInstaller.Substring($kitProjectPrefix.Length).Replace('\', '/')
+$kitRelativeBuild = $kitUnpacked.Substring($kitProjectPrefix.Length).Replace('\', '/')
+if ($kitIdentity.passed -isnot [bool] -or -not $kitIdentity.passed -or $kitIdentity.version -cne $kitVersion -or $kitIdentity.installerPath -cne $kitRelativeInstaller -or
+    $kitIdentity.unpackedDirectory -cne $kitRelativeBuild -or $kitIdentity.installerSha256 -cne $kitSourceHash -or $kitIdentity.asarSha256 -cne $kitAsarHash) {
+    throw '安装包或 app.asar 与当前候选的一致性报告不匹配。请先运行 verify-release.cjs。'
+}
 
 # New-Item has no LiteralPath parameter. This absolute path was checked for
 # containment, special names and reparse points, and must not already exist.
@@ -103,26 +119,36 @@ $null = New-Item -Path $kitOutput -ItemType Directory -ErrorAction Stop
 Assert-NoReparsePoints $kitOutput
 $kitCopiedInstaller = Join-Path -Path $kitOutput -ChildPath $kitInstallerName
 $kitCopiedGuide = Join-Path -Path $kitOutput -ChildPath '干净Windows验收.md'
+$kitCopiedRecorder = Join-Path -Path $kitOutput -ChildPath 'record-clean-windows.ps1'
+$kitEvidenceManifest = Join-Path -Path $kitOutput -ChildPath 'candidate-evidence.json'
 $kitSums = Join-Path -Path $kitOutput -ChildPath 'SHA256SUMS.txt'
 $kitReadme = Join-Path -Path $kitOutput -ChildPath '验收包说明.md'
-foreach ($kitAttachment in @($kitCopiedInstaller, $kitCopiedGuide, $kitSums, $kitReadme)) {
+foreach ($kitAttachment in @($kitCopiedInstaller, $kitCopiedGuide, $kitCopiedRecorder, $kitEvidenceManifest, $kitSums, $kitReadme)) {
     Assert-PathAbsent $kitAttachment
 }
 Copy-Item -LiteralPath $kitInstaller -Destination $kitCopiedInstaller -ErrorAction Stop
 Copy-Item -LiteralPath $kitGuide -Destination $kitCopiedGuide -ErrorAction Stop
+Copy-Item -LiteralPath $kitRecorder -Destination $kitCopiedRecorder -ErrorAction Stop
 $kitCopiedHash = (Get-FileHash -LiteralPath $kitCopiedInstaller -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($kitCopiedHash -cne $kitSourceHash) { throw '复制后的安装包摘要不一致；目录保留，未清理或搬移。' }
 Set-Content -LiteralPath $kitSums -Value ($kitCopiedHash + '  ' + $kitInstallerName) -Encoding ASCII
+# v0.1.4 is the published upgrade baseline with support for the isolated profile.
+$kitEvidence = [ordered]@{
+    schemaVersion = 1; version = $kitVersion; installerSha256 = $kitCopiedHash; appAsarSha256 = $kitAsarHash
+    legacyVersion = '0.1.4'; legacyInstallerSha256 = '518cc9cfa5a432f90b70f63d9518e20690a88da67e0d83aa7d6f53ffc28ec926'
+}
+Set-Content -LiteralPath $kitEvidenceManifest -Value ($kitEvidence | ConvertTo-Json) -Encoding ASCII
 $kitReadmeText = @"
 # 网课助手 $kitVersion · 干净 Windows 验收材料
 
 - 当前候选安装包：$kitInstallerName
 - SHA-256：$kitCopiedHash
 - 人工步骤与事实记录：干净Windows验收.md
+- 机器取证：record-clean-windows.ps1；候选期望摘要：candidate-evidence.json
 
 将整个目录复制到专用的干净 Windows 10 / 11 x64 测试环境，先核对摘要，再执行说明中的人工验收。测试会话使用固定 UUID；不登录真实账号，也不使用日常安装或日常数据目录。
 
-这只是材料准备：脚本只复制传入文件并核对复制摘要，没有验证文件是否可安装，没有安装、卸载或启动程序，没有生成 passed 报告，也不能替代 install-smoke 或真实课程验收证据。0.1.4 升级起点安装包需在测试环境另从项目官方历史 Release 取得并核对其已发布摘要。
+这只是材料准备：安装包和编译内容与一致性报告匹配，实际安装、启动和数据保留仍需要到测试机验证。取证脚本只在材料目录写脱敏 JSON，不安装或启动程序。0.1.4 升级起点安装包需在测试环境另从项目官方历史 Release 取得，并放在材料目录内。
 
 如果准备失败，现有及已创建目录保持原状；请核对后选择新的输出目录，不要覆盖已有附件。
 "@
@@ -132,5 +158,6 @@ Write-Output ([pscustomobject]@{
     Version = $kitVersion
     Directory = $kitOutput
     InstallerSha256 = $kitCopiedHash
-    Files = @($kitInstallerName, 'SHA256SUMS.txt', '干净Windows验收.md', '验收包说明.md')
+    AppAsarSha256 = $kitAsarHash
+    Files = @($kitInstallerName, 'SHA256SUMS.txt', '干净Windows验收.md', '验收包说明.md', 'candidate-evidence.json', 'record-clean-windows.ps1')
 })

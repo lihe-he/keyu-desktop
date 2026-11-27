@@ -4,6 +4,8 @@
 
 本轮分别验收 Windows 10 与 Windows 11。Windows Sandbox 使用与宿主对应的系统，不能用一份 Sandbox 结果代替两个系统；启动隔离环境本身也不代表完成验收。
 
+本轮材料目录为 `release/acceptance-0.1.6-manual-play-evidence-r2`。随包的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
+
 ## 准备测试环境
 
 1. 使用独立测试机或干净虚拟机快照，记录 Windows 版本、构建号和 x64 架构。不要在日常电脑或用户正式安装上执行安装、升级、卸载。
@@ -18,30 +20,35 @@ Get-FileHash -LiteralPath 'C:\KeyuAcceptance\Materials\CampusCourseDesktop-Setup
 
 保持正常系统安全配置；若系统阻止运行，记录具体提示和候选摘要，不关闭安全功能来取得“通过”。本说明不要求真实网课账号、密码、扫码或验证码。
 
+## 记录安装前基线
+
+在测试机上打开 **Windows PowerShell**，进入材料目录。先生成这次测试的 UUID，再记录空白系统。后续同一轮重装和卸载须继续使用这个 UUID、同一台测试机和同一安装目录。
+
+```powershell
+Set-Location -LiteralPath 'C:\KeyuAcceptance\Materials'
+$testProfileId = [guid]::NewGuid().ToString()
+$testProfileRoot = Join-Path -Path $env:TEMP -ChildPath ('CampusCourseDesktop-verification\' + $testProfileId)
+$keyuRecord = @{ Scenario = 'Fresh'; ProfileId = $testProfileId; InstallDirectory = 'C:\KeyuAcceptance\Installed' }
+.\record-clean-windows.ps1 @keyuRecord -Stage Baseline
+```
+
+基线若列出 `Machine mismatches`，保留该结果，先解决对应项再开始新的干净测试。例如 `registered-installation-present` 表示已发现课屿安装项，需换专用干净快照。取证脚本用 [Windows 产品类型与构建号](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) 区分 Windows 客户端和 Server，并用 [处理器架构](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor) 排除 ARM64、32 位环境。工具检测覆盖常用命令和安装项，仍需人工确认快照干净。
+
 ## 首次安装与实际启动
 
 1. 双击当前候选 NSIS 安装包，按当前用户安装到测试专用目录，例如 `C:\KeyuAcceptance\Installed`。记录安装过程、最终目录、快捷方式和卸载项。关闭安装向导的立即启动选项，先准备独立测试会话。
-2. 在测试环境 PowerShell 中生成一次 UUID，保存到事实表中。后续重装、启动及检查均复用这个 UUID；不要每次生成新的值，否则无法证明数据保留。
-
-```powershell
-$testProfileId = [guid]::NewGuid().ToString()
-$testProfileRoot = Join-Path -Path $env:TEMP -ChildPath ('CampusCourseDesktop-verification\' + $testProfileId)
-$testProfileId
-$testProfileRoot
-```
-
-3. 使用这个本地启动参数启动已安装程序。不要双击普通快捷方式来进行数据保留测试，普通快捷方式不会携带测试会话标识。
+2. 使用基线的 UUID 和本地启动参数打开已安装程序。普通快捷方式可单独核对启动，但它不会携带测试会话标识。
 
 ```powershell
 Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -ArgumentList ('--campus-verification-profile=' + $testProfileId) -WindowStyle Normal
 ```
 
-4. 确认出现实际应用窗口，版本为 `0.1.6`，七个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。打开“AI 学习助手”确认界面可见，无需填写密钥。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
-5. 在应用“账号管理”中添加一个仅作本地测试的备注，例如“干净安装临时账号”；即使打开平台登录页，也不要登录。返回设置，改变一个普通偏好，例如“全部静音”，记录改变前后的值。不要创建学习任务、播放课程或提交平台内容。
-6. 从应用自己的“完全退出应用 → 保存并退出”正常退出。确认窗口及托盘进程已退出，记录测试会话中的数据库文件存在；只核对文件存在，不导出或读取其内容。
+3. 确认出现实际应用窗口，版本为 `0.1.6`，七个本地页面可打开，没有缺失 Node、Java、SQLite 原生模块或其他运行时的错误。打开“AI 学习助手”确认界面可见，无需填写密钥。平台未登录页面的网络错误应单独记录，不当成已通过真实平台验收。
+4. 在应用“账号管理”中添加一个仅作本地测试的备注，例如“干净安装临时账号”；即使打开平台登录页，也不要登录。返回设置，改变一个普通偏好，例如“全部静音”，记录改变前后的值。不要创建学习任务、播放课程或提交平台内容。
+5. 从应用自己的“完全退出应用 → 保存并退出”正常退出。确认窗口及托盘进程已退出，再执行 `Installed` 记录已安装版本、当前用户卸载项、包内容和测试数据库存在状态。
 
 ```powershell
-Test-Path -LiteralPath (Join-Path -Path $testProfileRoot -ChildPath 'campus.sqlite3')
+.\record-clean-windows.ps1 @keyuRecord -Stage Installed
 ```
 
 ## 同版本重装
@@ -56,18 +63,18 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 ```
 
 3. 核对实际版本、临时账号备注、设置值及卸载项。原备注和设置仍在才记录保留通过；不要以窗口出现或目录存在代替数据核对。
-4. 正常保存退出。若安装器或程序出错，记录原样结果，不强制结束进程、不删除数据库来继续测试。
+4. 正常保存退出，执行 `.\record-clean-windows.ps1 @keyuRecord -Stage Reinstalled`。若安装器或程序出错，记录原样结果，不强制结束进程、不删除数据库来继续测试。
 
 ## 0.1.4 → 0.1.6 跨版本升级
 
 这一项在另一个干净快照或专用测试机执行，避免把已装 `0.1.6` 的降级当作升级验收。
 
-1. 从项目的 [v0.1.4 官方 Release](https://github.com/lihe-he/keyu-desktop/releases/tag/v0.1.4) 在测试环境取得 `CampusCourseDesktop-Setup-0.1.4-x64.exe` 及该版本 `SHA256SUMS.txt`，核对其已发布摘要。验收材料准备脚本不会复制、改写或下载旧附件。
-2. 安装 `0.1.4` 到测试专用目录，例如 `C:\KeyuAcceptance\UpgradeInstalled`。生成一个新的升级测试 UUID并保存；`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
-3. 使用同样的 `--campus-verification-profile=<UUID>` 参数启动 `0.1.4`，记录实际显示的版本，添加纯测试账号备注“升级临时账号”，改变并记录普通设置，正常保存退出。
+1. 从项目的 [v0.1.4 官方 Release](https://github.com/lihe-he/keyu-desktop/releases/tag/v0.1.4) 取得 `CampusCourseDesktop-Setup-0.1.4-x64.exe`，放在这次测试的材料目录。保留本轮 `SHA256SUMS.txt`；旧版摘要已经单独写入 `candidate-evidence.json`，基线会核对两份安装包。
+2. 在新的干净快照中重新执行基线步骤，生成新的 UUID，将 `$keyuRecord` 的 `Scenario` 改为 `Upgrade`、`InstallDirectory` 改为 `C:\KeyuAcceptance\UpgradeInstalled`，执行 `Baseline` 后再安装 `0.1.4`。`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
+3. 使用同样的 `--campus-verification-profile=<UUID>` 参数启动 `0.1.4`，记录实际显示的版本，添加纯测试账号备注“升级临时账号”，改变并记录普通设置，正常保存退出。执行 `.\record-clean-windows.ps1 @keyuRecord -Stage LegacyInstalled`。
 4. 确认应用已退出后，运行当前 `0.1.6` 候选安装包，选同一安装目录，不先卸载旧版。
 5. 复用升级测试 UUID 启动已安装程序，确认版本从 `0.1.4` 变为 `0.1.6`，临时账号备注和设置仍在。记录旧安装包、新候选各自摘要以及实际起止版本。两个版本号不同且保留检查通过，才认定本项升级通过。
-6. 正常保存退出，按下节卸载测试安装。整个流程只使用测试备注及测试临时会话，不复制日常数据库、Cookie、账号或课程。
+6. 正常保存退出，执行 `.\record-clean-windows.ps1 @keyuRecord -Stage Upgraded`，再按下节卸载。整个流程只使用测试备注及测试临时会话，不复制日常数据库、Cookie、账号或课程。
 
 ## 卸载与测试数据保留
 
@@ -75,7 +82,7 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 1. 完整退出测试应用，从测试环境“已安装应用”中卸载本次测试安装。确认选中的是唯一的测试安装，且其目录与事实表一致。
 2. 等卸载结束，检查测试安装目录中的 `CampusCourseDesktop.exe` 已不存在，卸载注册项已消失；不能只看卸载窗口关闭。
-3. 用前面的 `Test-Path -LiteralPath ...\campus.sqlite3` 核对同一个 UUID 下的测试数据库仍在，记录实际布尔结果。安装目录和测试会话目录是两处路径。
+3. 执行 `.\record-clean-windows.ps1 @keyuRecord -Stage Uninstalled`。其中 `isolatedDatabaseExists` 应为 `true`，`registrations` 应为空并且 `executableExists` 为 `false`。安装目录和测试会话目录是两处路径。
 4. 如果数据被删除、卸载项残留或程序仍在，记录失败以及具体文件/窗口现象。不要删除、搬移、清理或伪造文件来让检查变成通过。
 5. 保存事实记录后，测试机/虚拟机可按其自身管理流程还原快照。不要把测试数据库或完整 AppData 放进 Git、验收材料或 Release。
 
@@ -113,13 +120,18 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 附图只保留纯测试窗口、版本和错误信息。人工记录可以作为所述测试环境的证据，但不能改写为本机 `install-smoke.json` 自动通过结果，也不能证明三平台真实课程或两小时运行已通过。
 
+交回每个系统两组 `evidence/*.json`（`Fresh` 和 `Upgrade`）及人工事实表。JSON 不写 UUID 原文、用户名、完整路径或数据库内容，报告只有机器观察，`machineMismatches` 为空仍需核对人工表。已有记录保留；若需重测，使用新材料副本和新 UUID 在干净环境重做。事实表中的 UUID 和本地路径只需留在测试机，提交反馈时可省略。
+
 ## 开发者准备验收材料
 
-构建完成后，显式指定本轮候选安装包和 `release` 内尚不存在的绝对目标目录，例如：
+构建完成并运行 `verify-release.cjs` 后，显式指定同一候选的安装包和 `release` 内尚不存在的绝对目标目录。例如用已有手动播放候选和该轮保存的原始一致性报告：
 
 ```powershell
 $keyuRoot = $PWD.Path
-& './scripts/prepare-acceptance-kit.ps1' -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-page-check/CampusCourseDesktop-Setup-0.1.6-x64.exe') -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-page-check')
+& './scripts/prepare-acceptance-kit.ps1' `
+  -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-manual-play/CampusCourseDesktop-Setup-0.1.6-x64.exe') `
+  -IntegrityReportPath (Join-Path $keyuRoot '.test-data/manual-play-candidate-evidence/release-integrity.json') `
+  -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-manual-play-evidence-r2')
 ```
 
-准备脚本仅复制明确传入的当前版本 x64 安装包、此说明，并写 SHA-256 清单与材料说明。路径须在本项目 `release` 内，拒绝已有目标、特殊设备名、符号链接和重解析点；不覆盖附件，不安装、卸载、启动 GUI、更改设置、读取账号数据或生成源码 ZIP / 标签 / Release。失败时不删除或搬移任何目录；核对后改用新的输出目录。
+省略 `-IntegrityReportPath` 时使用项目的 `reports/release-integrity.json`。准备脚本对照报告核对安装包及同目录候选的 `win-unpacked/resources/app.asar`，然后复制安装包、说明、取证脚本和摘要。输入和目标均保持在本项目内；已有材料不会被覆盖。这个步骤只准备文件，机器验收从专用测试机的 `Baseline` 开始。
