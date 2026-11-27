@@ -27,6 +27,15 @@ it.each(platformIds)('reads candidate chapter structure for %s without asserting
 it('reads visible media state and explicit ended',async()=>{media();let r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('playing');document.querySelector('video')!.remove();media({ended:true,currentTime:10});r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('ended')})
 it('does not infer ended solely from matching times',async()=>{media({currentTime:10,paused:true});expect((await probeDocument(recipes.chaoxing)).media?.state).toBe('paused')})
 it('does not choose among multiple visible videos',async()=>{media();media();expect((await probeDocument(recipes.chaoxing)).media).toBeNull();await expect(probeDocument(recipes.chaoxing,'play')).rejects.toThrow('唯一')})
+it('reports a distinct result for a browser requiring a user gesture',async()=>{
+ media({paused:true,currentTime:0});vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException('gesture required','NotAllowedError'))
+ const result=await probeDocument(recipes.chaoxing,'play')
+ expect(result.manualPlaybackRequired).toBe(true);expect(result.media?.state).toBe('paused')
+})
+it.each([new DOMException('unsupported source','NotSupportedError'),new Error('NotAllowedError')])('does not offer manual activation for %s',async error=>{
+ media();vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(error)
+ await expect(probeDocument(recipes.chaoxing,'play')).rejects.toThrow('播放器未能开始播放')
+})
 it('ignores hidden login fields',async()=>{document.body.innerHTML='<input type="password" style="display:none">';expect((await probeDocument(recipes.chaoxing)).login).toBe('unknown')})
 it('detects login without reading password or cookies',async()=>{document.body.innerHTML='<input type="password" value="secret-do-not-read">';vi.spyOn(HTMLInputElement.prototype,'value','get').mockImplementation(()=>{throw Error('password read')});vi.spyOn(document,'cookie','get').mockImplementation(()=>{throw Error('cookie read')});const r=await probeDocument(recipes.chaoxing);expect(r.login).toBe('logged-out');expect(JSON.stringify(r)).not.toContain('secret-do-not-read')})
 it('detects visible captcha and stops for human action',async()=>{document.body.innerHTML='<div class="captcha">校验</div>';const r=await probeDocument(recipes.chaoxing);expect(r.login).toBe('attention');expect(r.issue).toContain('验证码')})

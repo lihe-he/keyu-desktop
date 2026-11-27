@@ -21,7 +21,7 @@ export const commandSchema = z.union([
  ...['course.open','course.chapters'].map(course),
  z.object({ type: z.literal('task.add'), courseId: id, chapterIds: z.array(id).max(300) }).strict(),
  ...['queue.start','queue.pause'].map(type => z.object({ type: z.literal(type), platform }).strict()),
- ...['task.pause','task.resume','task.cancel'].map(task),
+ ...['task.pause','task.resume','task.manual-play','task.cancel'].map(task),
  z.object({ type: z.literal('task.reorder'), taskId: id, direction: z.enum(['up','down']) }).strict(),
  z.object({ type: z.literal('view.show'), platform, bounds }).strict(),
  z.object({ type: z.literal('view.hide') }).strict(),

@@ -1,5 +1,6 @@
-import { describe,it,expect,beforeEach } from 'vitest'
+import { describe,it,expect,beforeEach,vi } from 'vitest'
 import { TaskEngine } from '../../src/main/core/engine'
+import { ManualPlaybackRequired } from '../../src/main/core/playback'
 import { MemoryRepository,FakeRuntime,makeAccount,makeCourse,makeChapters } from './helpers'
 import { platformIds,type PlatformId,type Observation } from '../../src/shared/contracts'
 let repo:MemoryRepository,runtime:FakeRuntime,engine:TaskEngine,now:number
@@ -63,6 +64,60 @@ describe('race prevention and observed-time accounting',()=>{
 describe('conservative real-playback checks',()=>{
  it('does not continue a pre-ended player at resume',async()=>{add();runtime.state='ended';await engine.start('chaoxing');expect(repo.tasks()[0].status).toBe('attention');expect(repo.tasks()[0].chapterIndex).toBe(0)})
  it('detects a stalled clock even if a player still reports playing',async()=>{const t=add();await engine.start('chaoxing');await engine.accept(await observation(t.id,{currentTime:1}));await engine.accept(await observation(t.id,{currentTime:1}));now+=21000;await engine.accept(await observation(t.id,{currentTime:1}));expect(repo.tasks()[0].status).toBe('attention');expect(repo.i).toHaveLength(0)})
+})
+
+describe('handoff to the native player',()=>{
+ async function prepare(){
+  const task=add(),pausing=vi.spyOn(runtime,'pause')
+  vi.spyOn(runtime,'play').mockRejectedValueOnce(new ManualPlaybackRequired())
+  await engine.start(task.platform)
+  expect(repo.tasks()[0].status).toBe('attention');expect(pausing).toHaveBeenCalledWith(expect.objectContaining({id:task.id}),true)
+  return task
+ }
+ it('offers no handoff for an ordinary media failure',async()=>{
+  const task=add(),pausing=vi.spyOn(runtime,'pause')
+  vi.spyOn(runtime,'play').mockRejectedValueOnce(new Error('media source unavailable'))
+  await engine.start(task.platform)
+  expect(repo.tasks()[0].reason).toBe('media source unavailable');expect(pausing).toHaveBeenCalledWith(expect.objectContaining({id:task.id}),false)
+  await expect(engine.manualPlay(task.id)).rejects.toThrow('没有可用')
+ })
+ it('reserves the lane until confirmed playback and continues without reopening',async()=>{
+  const task=await prepare(),queued=add('chaoxing','queued')
+  let report!:(obs:Observation)=>void
+  vi.spyOn(runtime,'waitForManualPlay').mockReturnValue(new Promise(resolve=>{report=resolve}))
+  const manual=engine.manualPlay(task.id)
+  await expect(engine.resume(task.id)).rejects.toThrow('手动播放')
+  await expect(engine.manualPlay(task.id)).rejects.toThrow('当前无法')
+  await engine.tick()
+  expect(repo.tasks().map(t=>t.status)).toEqual(['attention','queued'])
+  report(await observation(task.id,{currentTime:1.2}));await manual
+  expect(repo.tasks().find(t=>t.id===task.id)).toMatchObject({status:'running',playbackState:'playing',currentTime:1.2,chapterIndex:0})
+  expect(repo.tasks().find(t=>t.id===queued.id)?.status).toBe('queued');expect(runtime.opens).toHaveLength(1);expect(repo.i).toHaveLength(0)
+ })
+ it.each<Partial<Observation>>([{taskId:'other'},{accountId:'other'},{chapterId:'other'},{generation:0},{observedAt:1},{observedAt:200000},{state:'paused'},{state:'ended'},{issue:'登录已过期'},{currentTime:NaN}])('rejects an observation that cannot resume the reserved task: %o',async patch=>{
+  const task=await prepare()
+  vi.spyOn(runtime,'waitForManualPlay').mockResolvedValue(await observation(task.id,patch))
+  await expect(engine.manualPlay(task.id)).rejects.toThrow('未能确认')
+  expect(repo.tasks()[0]).toMatchObject({status:'attention',chapterIndex:0});expect(runtime.paused).toHaveLength(2)
+ })
+ it('keeps an expired attempt paused in its lane',async()=>{
+  const task=await prepare();add('chaoxing','queued')
+  vi.spyOn(runtime,'waitForManualPlay').mockRejectedValueOnce(new Error('未检测到原页播放'))
+  await expect(engine.manualPlay(task.id)).rejects.toThrow('未检测到')
+  expect(repo.tasks().map(t=>t.status)).toEqual(['attention','queued']);expect(runtime.opens).toHaveLength(1)
+ })
+ it.each(['pause-all','sleep','cancel'] as const)('discards a late player result after %s',async action=>{
+  const task=await prepare(),next=add('chaoxing','next')
+  let report!:(obs:Observation)=>void
+  vi.spyOn(runtime,'waitForManualPlay').mockReturnValue(new Promise(resolve=>{report=resolve}))
+  const manual=engine.manualPlay(task.id),result=await observation(task.id,{currentTime:1})
+  if(action==='pause-all')await engine.pausePlatform(task.platform)
+  else if(action==='sleep')await engine.interrupt('sleep')
+  else await engine.cancel(task.id)
+  report(result);await manual
+  expect(repo.tasks().map(t=>t.status)).toEqual(action==='cancel'?['cancelled','running']:[action==='sleep'?'recoverable':'paused','queued'])
+  expect(runtime.slots.get(task.platform)?.id).toBe(action==='cancel'?next.id:undefined)
+ })
 })
 
 describe('observable player state in snapshots',()=>{

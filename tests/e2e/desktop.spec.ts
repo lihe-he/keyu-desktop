@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
-import type { Command, Snapshot } from '../../src/shared/contracts'
+import type { Command, Snapshot, Task } from '../../src/shared/contracts'
 import { platformOf } from '../../src/shared/platforms'
 // Defer database-backed main-process inspection to the event loop. Inspector evaluation
 // can otherwise interrupt a synchronous SQLite query and attempt to re-enter it.
@@ -358,9 +358,99 @@ test('three platform media flows, isolation, lifecycle and persisted storage',as
  await app.close();await launch();s=await snapshot();expect(s.accounts).toHaveLength(3);expect(s.settings.muteAll).toBe(true);expect(s.tasks.filter(t=>t.status==='finished')).toHaveLength(3);expect(s.views).toHaveLength(0);expect(errors).toEqual([])
 })
 
-async function prepare(platform:'chaoxing'|'icourse'|'zhihuishu'='chaoxing'){
- const a=await command({type:'account.add',platform,label:'恢复测试 '+platform});await command({type:'account.open',accountId:a.id});await command({type:'courses.refresh',accountId:a.id});const c=(await snapshot()).courses.find(c=>c.accountId===a.id)!;await command({type:'course.chapters',courseId:c.id});const t=await command({type:'task.add',courseId:c.id,chapterIds:[]});return {a,c,t}
+async function prepare(platform:'chaoxing'|'icourse'|'zhihuishu'='chaoxing',label='恢复测试 '+platform){
+ const a=await command({type:'account.add',platform,label});await command({type:'account.open',accountId:a.id});await command({type:'courses.refresh',accountId:a.id});const c=(await snapshot()).courses.find(c=>c.accountId===a.id)!;await command({type:'course.chapters',courseId:c.id});const t=await command({type:'task.add',courseId:c.id,chapterIds:[]});return {a,c,t}
 }
+async function manualFixture(){
+ const {a,t}=await prepare('chaoxing','手动播放夹具')
+ const nav=page.getByRole('navigation',{name:'主导航'})
+ await nav.getByRole('button',{name:'学习工作台',exact:true}).click()
+ await command({type:'queue.start',platform:'chaoxing'})
+ const offer=page.getByRole('button',{name:'准备手动播放',exact:true})
+ const task=async()=>(await snapshot()).tasks.find(task=>task.id===t.id)
+ async function arm(){
+  await offer.click()
+  await expect(page.getByRole('status').filter({hasText:'请点击下方平台视频'})).toBeVisible()
+  expect((await task())?.status).toBe('attention')
+ }
+ await expect(offer).toBeEnabled()
+ return {a,t,task,nav,offer,arm}
+}
+async function fixturePlayerState(accountId:string){
+ return app.evaluate(async(_e,id)=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.endsWith('/fixture-player'))
+  return frame?.executeJavaScript(`({document:performance.timeOrigin,clicked:document.body.dataset.clicked==='yes',paused:document.querySelector('video').paused,time:document.querySelector('video').currentTime})`)
+ },accountId)
+}
+test('autoplay denial can hand off to a real click on the original iframe player',async()=>{
+ const {a,t,task,arm}=await manualFixture()
+ const initial=await fixturePlayerState(a.id)
+ expect(initial).toMatchObject({clicked:false,paused:true,time:0})
+ await arm()
+ expect(await fixturePlayerState(a.id)).toEqual(initial)
+ await app.evaluate(async({BrowserWindow},id)=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.endsWith('/fixture-player'))
+  const outer=await wc.executeJavaScript(`document.querySelector('iframe[title="测试播放器"]').getBoundingClientRect().toJSON()`)
+  const button=await frame.executeJavaScript(`document.querySelector('button').getBoundingClientRect().toJSON()`)
+  const point={x:Math.round(outer.x+button.x+button.width/2),y:Math.round(outer.y+button.y+button.height/2)}
+  BrowserWindow.getAllWindows()[0].focus();wc.focus()
+  wc.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point})
+  wc.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point})
+ },a.id)
+ await expect.poll(()=>fixturePlayerState(a.id)).toMatchObject({document:initial.document,clicked:true,paused:false})
+ await expect.poll(task).toMatchObject({status:'running',playbackState:'playing',chapterIndex:0})
+ expect((await task())!.currentTime).toBeGreaterThan(0)
+ await expect(page.getByTestId('player-observation')).toContainText('播放器正在播放')
+ expect((await snapshot()).views[0].manualPlayback).toBeUndefined()
+ await command({type:'task.pause',taskId:t.id})
+})
+test('leaving the workbench or reloading the player invalidates an active handoff',async()=>{
+ const {a,t,task,nav,offer,arm}=await manualFixture()
+ await arm()
+ await nav.getByRole('button',{name:'任务中心',exact:true}).click()
+ await expect.poll(async()=>(await snapshot()).views[0]).toMatchObject({visible:false,manualPlayback:'available'})
+ expect(await fixturePlayerState(a.id)).toMatchObject({clicked:false,paused:true,time:0})
+ expect((await task())?.status).toBe('attention')
+ await nav.getByRole('button',{name:'学习工作台',exact:true}).click()
+ await expect(page.getByRole('alert')).toHaveCount(0)
+ await arm()
+ const previous=(await fixturePlayerState(a.id)).document
+ await app.evaluate(async(_e,id)=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.endsWith('/fixture-player'))
+  await frame.executeJavaScript('location.reload()').catch(()=>{})
+ },a.id)
+ await expect.poll(async()=>(await snapshot()).views[0].manualPlayback).toBeUndefined()
+ await expect.poll(async()=>(await fixturePlayerState(a.id))?.document).not.toBe(previous)
+ await expect(offer).toHaveCount(0)
+ expect((await task())?.status).toBe('attention')
+ await command({type:'task.cancel',taskId:t.id})
+})
+test('an expired handoff keeps the workbench usable and never starts the queue',async()=>{
+ const {a,task,offer,arm}=await manualFixture()
+ await app.evaluate(async()=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const runtime=(globalThis as any).__campusTest.runtime
+  const wait=runtime.waitForManualPlay.bind(runtime)
+  // Exercise the real timeout path without depending on visibility for 30 seconds in CI.
+  runtime.waitForManualPlay=(task:Task)=>wait(task,3000)
+ })
+ await arm()
+ await expect(page.getByRole('alert')).toContainText('未检测到原页播放',{timeout:10000})
+ expect((await task())?.status).toBe('attention')
+ expect(await fixturePlayerState(a.id)).toMatchObject({clicked:false,paused:true,time:0})
+ await expect(offer).toBeEnabled()
+ await arm()
+ await page.getByRole('button',{name:'停止等待并暂停任务',exact:true}).click()
+ await expect.poll(task).toMatchObject({status:'paused',chapterIndex:0})
+ await expect(page.getByRole('heading',{name:'任务已保留，页面已释放'})).toBeVisible()
+ await expect(page.getByRole('alert')).toHaveCount(0)
+})
 test('same-address reload invalidates an in-flight native player read',async()=>{
  const {a,t}=await prepare();await command({type:'queue.start',platform:'chaoxing'})
  const sourceUrl=await app.evaluate(async(_e,ids)=>{

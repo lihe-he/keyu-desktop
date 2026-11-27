@@ -28,7 +28,7 @@ class FakeContents extends EventEmitter {
 
 let runtime:BrowserRuntime
 let read:MockInstance<PlatformAdapter['read']>
-let operate:MockInstance<PlatformAdapter['operate']>
+let openChapter:MockInstance<PlatformAdapter['openChapter']>
 let observation:MockInstance<PlatformAdapter['observation']>
 const resultOf=(promise:Promise<void>)=>promise.then(()=>null,error=>error as Error)
 const contentsFor=()=>runtime.contentsFor(account.id) as unknown as FakeContents
@@ -41,7 +41,7 @@ beforeEach(()=>{
  const window={contentView:{addChildView:vi.fn(),removeChildView:vi.fn()}} as unknown as BrowserWindow
  runtime=new BrowserRuntime(window,()=>account,vi.fn(),vi.fn<(message:string)=>void>())
  read=vi.spyOn(PlatformAdapter.prototype,'read').mockResolvedValue([probe([freshChapter()])])
- operate=vi.spyOn(PlatformAdapter.prototype,'operate').mockResolvedValue(undefined)
+ openChapter=vi.spyOn(PlatformAdapter.prototype,'openChapter').mockResolvedValue(undefined)
  observation=vi.spyOn(PlatformAdapter.prototype,'observation').mockResolvedValue({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:0,state:'paused',currentTime:0,duration:1,completion:'unknown',issue:null,url:chapterUrl} satisfies Observation)
 })
 afterEach(()=>{runtime.closeAll();vi.restoreAllMocks();vi.useRealTimers()})
@@ -53,21 +53,21 @@ describe('current chapter target validation',()=>{
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
   expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(contents.loadURL).toHaveBeenCalledWith(frameUrl)
-  expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it('stops when the same control now points to another URL',async()=>{
   read.mockResolvedValue([probe([freshChapter({url:chapterUrl.replace('knowledgeid=301','knowledgeid=302')})])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it('rejects multiple current matches instead of trusting the first frame',async()=>{
   read.mockResolvedValue([probe([freshChapter()]),probe([freshChapter()])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it.each([
@@ -77,14 +77,14 @@ describe('current chapter target validation',()=>{
   read.mockResolvedValue([probe([freshChapter(patch)])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain(message)
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it.each(['登录已失效，请先在平台登录。','页面要求验证码，请在原页人工处理。'])('preserves a current platform challenge before opening the chapter: %s',async issue=>{
   read.mockResolvedValue([{...probe([freshChapter()]),issue}])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toBe(issue)
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it('does not use a chapter read that arrives after its task page was closed',async()=>{
@@ -94,14 +94,14 @@ describe('current chapter target validation',()=>{
   await flush();expect(read).toHaveBeenCalledTimes(1)
   runtime.close(task.platform,task.id);completeRead([probe([freshChapter()])])
   expect(await result).toBeNull()
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it('opens the stored direct URL after one exact current target match',async()=>{
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect(await result).toBeNull();expect(contents.loadURL).toHaveBeenCalledTimes(2)
   expect(contents.loadURL).toHaveBeenNthCalledWith(2,chapterUrl)
-  expect(operate).not.toHaveBeenCalled();expect(observation).toHaveBeenCalledTimes(1)
+  expect(openChapter).not.toHaveBeenCalled();expect(observation).toHaveBeenCalledTimes(1)
  })
 
  it('keeps the existing in-page control flow after one exact current target match',async()=>{
@@ -110,7 +110,7 @@ describe('current chapter target validation',()=>{
   const result=resultOf(runtime.open(inPageTask,inPage)),contents=contentsFor()
   await flush();await vi.advanceTimersByTimeAsync(1200)
   expect(await result).toBeNull();expect(contents.loadURL).toHaveBeenCalledTimes(1)
-  expect(operate).toHaveBeenCalledWith(contents,'click',inPage);expect(observation).toHaveBeenCalledTimes(1)
+  expect(openChapter).toHaveBeenCalledWith(contents,inPage);expect(observation).toHaveBeenCalledTimes(1)
  })
 })
 
@@ -147,6 +147,6 @@ describe('observation document ownership',()=>{
   completeRead([probe([freshChapter()])])
   expect((await result)?.message).toContain('变化')
   expect(contents.loadURL).toHaveBeenCalledTimes(1)
-  expect(operate).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+  expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 })

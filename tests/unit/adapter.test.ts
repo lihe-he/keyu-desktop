@@ -212,4 +212,23 @@ describe('read-only page check and playback selection',()=>{
   expect(enable).not.toHaveBeenCalled()
   expect(child.executeJavaScript).toHaveBeenCalledTimes(1)
  })
+ it('cannot hand off to another frame even when the same URL still has one video',async()=>{
+  const child=player('https://mooc1.chaoxing.com/player'),{contents,frame,children}=fixture({...page([]),url:course.url},[child])
+  const a=new PlatformAdapter('chaoxing'),target={frame:children[0] as unknown as WebContents['mainFrame'],url:child.url}
+  expect(await a.manualObservation(contents,task,target)).toMatchObject({state:'paused',chapterId:chapter.id})
+  frame.framesInSubtree=[frame,{...children[0]}]
+  await expect(a.manualObservation(contents,task,target)).rejects.toThrow('无法核对原页播放器')
+ })
+ it('rechecks the lock of a chapter in the outer document before granting a handoff',async()=>{
+  const marker={selector:'.chapter_item',text:chapter.title,index:0,frameUrl:course.url}
+  const main={...page([]),url:course.url,activeChapter:chapter.title,activeTarget:marker,chapters:[{...chapter,target:marker,locked:true}]}
+  const child=player('https://mooc1.chaoxing.com/player'),{contents,children}=fixture(main,[child])
+  const target={frame:children[0] as unknown as WebContents['mainFrame'],url:child.url}
+  await expect(new PlatformAdapter('chaoxing').manualObservation(contents,task,target)).rejects.toThrow('无法确认当前章节可以播放')
+ })
+ it('reports a pause failure if the frame that held the manual grant could not be stopped',async()=>{
+  const child=player('https://mooc1.chaoxing.com/player'),{contents,children}=fixture({...page([]),url:course.url},[child])
+  children[0].executeJavaScript.mockRejectedValueOnce(new Error('fixture frame unavailable'))
+  await expect(new PlatformAdapter('chaoxing').pause(contents,children[0] as unknown as WebContents['mainFrame'])).rejects.toThrow('无法控制页面')
+ })
 })

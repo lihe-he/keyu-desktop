@@ -1,0 +1,43 @@
+{
+  "version": "0.1.6",
+  "candidate": "manual-play",
+  "checkedAt": "2026-11-27T02:39:02.9404867Z",
+  "candidateKind": "development-candidate",
+  "installerPath": "release/candidate-0.1.6-manual-play/CampusCourseDesktop-Setup-0.1.6-x64.exe",
+  "installerSha256": "4a9f3777c203dc7469c13476172d82afe9ca9bc2c996b7514f6312af66a8e423",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "unitPassed": 326,
+    "desktopPassed": 18,
+    "releaseScriptOfflinePassed": 38,
+    "manualPlaybackFixture": "trusted click in the original iframe, visibility and navigation cancellation, timeout, explicit stop",
+    "aiProtocolsFixture": [
+      "openai-chat",
+      "openai-responses",
+      "anthropic",
+      "deepseek"
+    ],
+    "packagedIsolatedLaunch": true,
+    "publicUnauthenticatedEntries": [
+      "chaoxing",
+      "icourse",
+      "zhihuishu"
+    ],
+    "syntheticShortSoak": {
+      "elapsedMs": 122817,
+      "samples": 24,
+      "webContentsDuringRun": 4,
+      "webContentsAfterCancel": 1
+    },
+    "compiledOutputsVerified": 6,
+    "acceptanceMaterialsDirectory": "release/acceptance-0.1.6-manual-play"
+  },
+  "awaiting": {
+    "developerHostInstaller": "not run: existing 0.1.4 installation",
+    "cleanWindows10And11": "not run",
+    "authenticatedCoursesAndAccountRecovery": "not run",
+    "realCourseTwoHourRun": "not run",
+    "githubRelease": "not published"
+  }
+}

@@ -71,6 +71,7 @@ async function boot():Promise<void>{
    case 'queue.pause':return engine.pausePlatform(command.platform)
    case 'task.pause':return engine.pause(command.taskId)
    case 'task.resume':{const t=store.tasks().find(t=>t.id===command.taskId);if(t&&accountBusy.has(t.accountId))throw new Error('该账号正在处理，请稍后恢复。');return engine.resume(command.taskId)}
+   case 'task.manual-play':{const t=store.tasks().find(t=>t.id===command.taskId);if(t&&accountBusy.has(t.accountId))throw new Error('该账号正在处理，请稍后重试。');return engine.manualPlay(command.taskId)}
    case 'task.cancel':return engine.cancel(command.taskId)
    case 'task.reorder':return engine.reorder(command.taskId,command.direction)
    case 'view.show':runtime.show(command.platform,command.bounds);return null
@@ -105,8 +106,8 @@ async function boot():Promise<void>{
  })
  const trayImage=nativeImage.createFromPath(join(__dirname,'../../resources/tray.png'))
  const tray=new Tray(trayImage);tray.setToolTip('网课助手 · 本地学习');tray.setContextMenu(Menu.buildFromTemplate([{label:'打开网课助手',click:()=>{window.show();window.focus()}},{label:'暂停全部任务',click:()=>{void Promise.all(platformIds.map(p=>engine.pausePlatform(p)))}},{type:'separator'},{label:'完全退出',click:()=>void quit()}]));tray.on('double-click',()=>{window.show();window.focus()})
- window.on('close',event=>{if(!readyToQuit){event.preventDefault();if(store.settings().closeToTray){window.hide();runtime.windowHidden()}else void quit()}})
- window.on('minimize',()=>runtime.windowHidden());window.on('restore',()=>runtime.windowShown());window.on('show',()=>runtime.windowShown())
+ window.on('close',event=>{if(!readyToQuit){event.preventDefault();if(store.settings().closeToTray)window.hide();else void quit()}})
+ window.on('hide',()=>runtime.windowHidden());window.on('minimize',()=>runtime.windowHidden());window.on('restore',()=>runtime.windowShown());window.on('show',()=>runtime.windowShown())
  app.on('second-instance',()=>{window.show();window.focus()})
  const tick=setInterval(()=>{if(lifecycle==='ready'){void engine.tick().catch(()=>warn('任务状态检查失败，已保留本地记录。'));void runtime.guardBrowsing();reminders.tick();broadcast()}},2500)
  const suspend=()=>{lifecycle='suspending';ai.cancel();void engine.interrupt('电脑已休眠，请在唤醒后确认恢复。').finally(broadcast)}

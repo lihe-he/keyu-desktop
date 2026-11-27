@@ -7,16 +7,19 @@ import { recipes } from './recipes'
 import { probeDocument } from './probe'
 import { summarizePage, videoCount } from './page-check'
 import { fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
+import { ManualPlaybackRequired } from '../core/playback'
 const targetSchema=z.object({selector:z.string().max(120),text:z.string().max(180),index:z.number().int().min(0).max(1000),frameUrl:z.string().max(8192)})
 const item=z.object({title:z.string().min(1).max(180),url:z.string().max(8192),completion:z.enum(['complete','incomplete','unknown']),locked:z.boolean(),kind:z.enum(['video','manual','unknown']),target:targetSchema.optional()})
 const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
  .refine(probe=>probe.visibleVideos===undefined||(probe.visibleVideos===1)===Boolean(probe.media))
 const frameLimit=20
+const playResultSchema=schema.and(z.object({manualPlaybackRequired:z.literal(true).optional()}))
 const readMessages={changed:'课程页面在读取期间已变化，请重新核对后重试。',unsupported:'当前页面不是已允许的平台页面。', 'frame-limit':'平台页面框架过多，无法完整核对。',unreadable:'无法读取课程页面，页面结构可能已变化。',incomplete:'未能完整读取平台嵌套页面，请等待页面加载完成后重新核对。'}
 class FrameReadError extends Error {
  constructor(readonly status: keyof typeof readMessages & PageCheckStatus, readonly frames: PageCheckFrames|null) { super(readMessages[status]) }
 }
-interface ReadFrame { frame: WebFrameMain; url: string; probe: PageProbe }
+export interface PlaybackFrame { frame: WebFrameMain; url: string }
+interface ReadFrame extends PlaybackFrame { probe: PageProbe }
 export async function within<T>(promise: Promise<T>, ms=7000): Promise<T> { let timer:ReturnType<typeof setTimeout>;return Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(new Error('页面响应超时，请检查网络或人工刷新。')),ms)})]).finally(()=>clearTimeout(timer)) }
 export class PlatformAdapter {
  constructor(readonly platform: PlatformId) {}
@@ -71,28 +74,48 @@ export class PlatformAdapter {
   try{return await this.withReadFrames(contents,(frames,counts)=>summarizePage(this.platform,counts,frames.map(({probe})=>probe)))}
   catch(error){if(error instanceof FrameReadError)return {status:error.status,frames:error.frames};throw error}
  }
- async play(contents: WebContents, task: Task, enable: () => void): Promise<void> {
+ async play(contents: WebContents, task: Task, enable: (target: PlaybackFrame) => void): Promise<void> {
   await this.withReadFrames(contents,async (frames,_counts,assertStable)=>{
    const observation=this.observeProbes(contents,task,frames.map(({probe})=>probe))
    if(observation.issue)throw new Error(observation.issue)
    const owner=frames.find(({probe})=>probe.media)
    if(!owner||observation.state==='ended'||observation.state==='unknown')throw new Error('无法确认可播放的播放器，请在工作台核对。')
-   assertStable();enable()
-   try{await this.execute(contents,owner.frame,'play',owner.probe.activeTarget??undefined,owner.url)}
-   catch{assertStable();throw new Error('播放未能启动，请在工作台核对章节并点击平台的播放按钮。')}
+   assertStable();enable({frame:owner.frame,url:owner.url})
+   let outcome: z.infer<typeof playResultSchema>
+   try{outcome=playResultSchema.parse(await this.execute(contents,owner.frame,'play',owner.probe.activeTarget??undefined,owner.url))}
+   catch{assertStable();throw new Error('播放未能启动，请在工作台核对播放器、章节或网络后确认恢复。')}
    assertStable()
+   if(outcome.url!==owner.url||!outcome.media||outcome.issue)throw new Error('播放器页面在启动时发生变化，请重新核对。')
+   if(outcome.manualPlaybackRequired)throw new ManualPlaybackRequired()
   })
  }
- async operate(contents: WebContents, operation: 'pause'|'click', chapter?: Chapter): Promise<void> {
-  let frames=this.frameSet(contents).allowed.slice(0,frameLimit)
-  if(operation==='click')frames=frames.filter(f=>f.url===chapter?.target?.frameUrl)
-  if(!frames.length)throw new Error('章节所在页面已变化，请重新读取。')
-  let success=false
-  for(const frame of frames){try{
-   await this.execute(contents,frame,operation,chapter?.target)
-   success=true;if(operation==='click')break
-  }catch(error){if(operation==='click')throw error}}
-  if(!success)throw new Error('无法控制页面，请手动处理。')
+ async manualObservation(contents:WebContents,task:Task,target:PlaybackFrame):Promise<Observation>{
+  return this.withReadFrames(contents,frames=>{
+   const probes=frames.map(f=>f.probe),observation=this.observeProbes(contents,task,probes)
+   if(observation.issue)throw new Error(observation.issue)
+   const owner=frames.find(f=>f.probe.media)
+   if(!owner||owner.frame!==target.frame||owner.url!==target.url||observation.state==='ended')throw new Error('无法核对原页播放器，请确认恢复后重试。')
+   const chapter=task.chapters[task.chapterIndex],active=probes.find(p=>p.activeChapter)
+   if(active){
+    const marker=active.activeTarget
+    const item=marker&&active.chapters.find(c=>c.target?.selector===marker.selector&&c.target.index===marker.index&&c.target.frameUrl===marker.frameUrl&&c.target.text===marker.text)
+    if(!item||item.locked||item.kind==='manual')throw new Error('无法确认当前章节可以播放，请先在平台原页核对。')
+   }else if(chapter.url!==contents.getURL())throw new Error('无法确认当前章节，请先在平台原页核对。')
+   return observation
+  })
+ }
+ async openChapter(contents: WebContents, chapter: Chapter): Promise<void> {
+  const frame=this.frameSet(contents).allowed.slice(0,frameLimit).find(f=>f.url===chapter.target?.frameUrl)
+  if(!frame)throw new Error('章节所在页面已变化，请重新读取。')
+  await this.execute(contents,frame,'click',chapter.target,chapter.target?.frameUrl)
+ }
+ async pause(contents:WebContents,requiredFrame?:WebFrameMain):Promise<void>{
+  const {allowed}=this.frameSet(contents),frames=allowed.slice(0,frameLimit)
+  if(requiredFrame&&allowed.includes(requiredFrame)&&!frames.includes(requiredFrame))frames.push(requiredFrame)
+  // Dispatch together so no pause is sent to another frame after playback has been permitted again.
+  const results=await Promise.allSettled(frames.map(async frame=>this.execute(contents,frame,'pause',undefined,frame.url)))
+  const owner=requiredFrame?results[frames.indexOf(requiredFrame)]:undefined
+  if(results.every(r=>r.status==='rejected')||owner?.status==='rejected')throw new Error('无法控制页面，请手动处理。')
  }
  async courses(contents: WebContents, account: Account): Promise<Course[]> {
   const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)

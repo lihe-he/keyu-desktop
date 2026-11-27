@@ -1,13 +1,16 @@
 import { BrowserWindow, WebContentsView, session, type Session, type WebContents } from 'electron'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import type { Account, Course, Task, Chapter, PlatformId, RuntimeInfo, Bounds, Observation } from '../shared/contracts'
 import { platformOf } from '../shared/platforms'
 import { isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
 import type { PlaybackRuntime } from './core/engine'
 import type { PageCheckReport } from '../shared/page-check'
-import { PlatformAdapter } from './adapters/adapter'
+import { PlatformAdapter, type PlaybackFrame } from './adapters/adapter'
 import { blockedNavigationMessage, pageLoadFailure, courseHttpsRetry, courseDestinationIssue, type NavigationStage } from './core/navigation'
-interface Entry { view: WebContentsView; accountId: string; platform: PlatformId; taskId: string|null; generation: number; documentRevision:number; mode:'browse'|'task'; visible:boolean; allowedToPlay:boolean; expectedUrl:string; navigationChanged:boolean; browsingCourseId?:string }
+import { ManualPlaybackRequired } from './core/playback'
+interface ManualPlayback { chapterId: string; revision: number; target: PlaybackFrame; ready: boolean; waiting?: AbortController }
+interface Entry { view: WebContentsView; accountId: string; platform: PlatformId; taskId: string|null; generation: number; documentRevision:number; mode:'browse'|'task'; visible:boolean; allowedToPlay:boolean; expectedUrl:string; navigationChanged:boolean; browsingCourseId?:string; manualPlayback?:ManualPlayback }
 interface NavigationAttempt {entry:Entry;generation:number;controller:AbortController;source:string;loginPage:boolean;blocker?:string;secureRetry?:string}
 class NavigationTimeoutError extends Error {constructor(){super('平台页面加载超时，请检查网络或稍后重试。')}}
 export class BrowserRuntime implements PlaybackRuntime {
@@ -79,10 +82,11 @@ export class BrowserRuntime implements PlaybackRuntime {
   const view=new WebContentsView({webPreferences:{session:this.getSession(account),preload:join(__dirname,'../preload/platform.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,backgroundThrottling:true,allowRunningInsecureContent:false}})
   const entry:Entry={view,accountId:account.id,platform:account.platform,taskId:task?.id??null,generation:task?.generation??0,documentRevision:0,mode,visible:false,allowedToPlay:false,expectedUrl:'',navigationChanged:false}
   this.entries.set(account.platform,entry);this.window.contentView.addChildView(view);view.setVisible(false);view.setBounds({x:0,y:0,width:1000,height:650});view.webContents.setAudioMuted(true);this.guard(view.webContents,account)
-  view.webContents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{entry.documentRevision++;if(isMainFrame)entry.browsingCourseId=undefined})
+  view.webContents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{entry.documentRevision++;this.clearManualPlayback(entry);if(isMainFrame)entry.browsingCourseId=undefined})
   view.webContents.on('did-navigate',(_event,url)=>{if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true;this.changed()})
-  view.webContents.on('did-navigate-in-page',(_event,url,isMainFrame)=>{entry.documentRevision++;if(isMainFrame){entry.browsingCourseId=undefined;if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true}this.changed()})
-  view.webContents.on('render-process-gone',()=>{entry.allowedToPlay=false;this.warn('平台页面进程已退出，对应任务将在状态检查时暂停。');this.changed()})
+  view.webContents.on('did-navigate-in-page',(_event,url,isMainFrame)=>{entry.documentRevision++;this.clearManualPlayback(entry);if(isMainFrame){entry.browsingCourseId=undefined;if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true}this.changed()})
+  view.webContents.on('render-process-gone',()=>{this.clearManualPlayback(entry);entry.allowedToPlay=false;this.warn('平台页面进程已退出，对应任务将在状态检查时暂停。');this.changed()})
+  view.webContents.once('destroyed',()=>this.clearManualPlayback(entry))
   view.webContents.on('unresponsive',()=>this.warn('平台页面暂时无响应，任务将停止自动推进。'))
   if(mode==='browse'&&this.displayed===account.platform&&this.lastBounds)this.show(account.platform,this.lastBounds)
   this.changed();return entry
@@ -178,6 +182,7 @@ export class BrowserRuntime implements PlaybackRuntime {
   entry.browsingCourseId=courseId;this.changed()
  }
  private destroyEntry(entry:Entry):void{
+  this.clearManualPlayback(entry)
   this.cancelNavigation(entry.view.webContents)
   try{this.window.contentView.removeChildView(entry.view)}catch{}
   if(!entry.view.webContents.isDestroyed())entry.view.webContents.close({waitForBeforeUnload:false})
@@ -205,8 +210,9 @@ export class BrowserRuntime implements PlaybackRuntime {
   // Preserve the current DOM for in-page chapter controls; do not reload and trust an old index.
   let entry:Entry
   if(previous?.taskId===task.id&&previous.accountId===task.accountId&&!previous.view.webContents.isDestroyed()){
-   entry=previous;entry.generation=task.generation;entry.allowedToPlay=false;entry.expectedUrl='';entry.navigationChanged=false
-   entry.view.webContents.setAudioMuted(true);entry.view.webContents.send('campus:media-policy',false)
+   this.clearManualPlayback(previous)
+   entry=previous;entry.generation=task.generation;entry.expectedUrl='';entry.navigationChanged=false
+   this.permitMedia(entry,false)
   }else entry=this.create(account,'task',task)
   const contents=entry.view.webContents;const adapter=this.adapter(task.platform)
   const courseUrl=chapter.target?.frameUrl??chapter.url
@@ -227,7 +233,7 @@ export class BrowserRuntime implements PlaybackRuntime {
    if(item.kind==='manual')throw new Error('当前章节需要人工处理，请先在平台处理，再重新读取章节。')
    const direct=chapter.url!==target.frameUrl
    if(direct)await this.load(entry,chapter.url)
-   else {await adapter.operate(contents,'click',chapter);await new Promise(resolve=>setTimeout(resolve,1200))}
+   else {await adapter.openChapter(contents,chapter);await new Promise(resolve=>setTimeout(resolve,1200))}
   }
   if(this.entries.get(task.platform)!==entry||entry.generation!==task.generation)return
   entry.expectedUrl=contents.getURL();entry.navigationChanged=false
@@ -244,23 +250,97 @@ export class BrowserRuntime implements PlaybackRuntime {
  async play(task:Task):Promise<void>{
   const e=this.forTask(task),contents=e.view.webContents,revision=e.documentRevision
   const ownsTask=()=>this.entries.get(task.platform)===e&&e.generation===task.generation&&!contents.isDestroyed()
+  const sameDocument=()=>!e.navigationChanged&&e.documentRevision===revision&&contents.getURL()===e.expectedUrl
   const verify=()=>{
    if(!ownsTask())throw new Error('任务已被取消或替换。')
-   if(e.navigationChanged||e.documentRevision!==revision||contents.getURL()!==e.expectedUrl)throw new Error('播放器页面在启动前已变化，请重新核对。')
+   if(!sameDocument())throw new Error('播放器页面在启动前已变化，请重新核对。')
   }
   verify()
+  let target:PlaybackFrame|undefined
   try{
-   await this.adapter(task.platform).play(contents,task,()=>{verify();e.allowedToPlay=true;contents.send('campus:media-policy',true)})
+   await this.adapter(task.platform).play(contents,task,owner=>{verify();target=owner;this.permitMedia(e,true,owner.frame===contents.mainFrame)})
    verify()
   }catch(error){
-   if(ownsTask()&&e.allowedToPlay){e.allowedToPlay=false;contents.setAudioMuted(true);contents.send('campus:media-policy',false)}
+   if(ownsTask()){
+    this.permitMedia(e,false)
+    if(error instanceof ManualPlaybackRequired&&target&&sameDocument())e.manualPlayback={chapterId:task.chapters[task.chapterIndex].id,revision,target,ready:false}
+   }
    throw error
   }
  }
- async pause(task:Task):Promise<void>{
+ private permitMedia(entry:Entry,allowed:boolean,allowMainFrame=allowed):void{
+  entry.allowedToPlay=allowed
+  const contents=entry.view.webContents
+  if(contents.isDestroyed())return
+  if(!allowed)contents.setAudioMuted(true)
+  try{if(contents.mainFrame&&!contents.mainFrame.detached)contents.send('campus:media-policy',allowMainFrame)}catch(error){if(allowed)throw error}
+ }
+ private clearManualPlayback(entry:Entry,retainOffer=false):void{
+  const offer=entry.manualPlayback
+  if(!offer||(!offer.waiting&&retainOffer))return
+  if(!retainOffer)entry.manualPlayback=undefined
+  if(offer.waiting){offer.waiting.abort(new Error(retainOffer?'平台原页已隐藏，已停止等待。':'平台原页或任务已变化，已停止等待。'));this.permitMedia(entry,false)}
+  this.changed()
+ }
+ async pause(task:Task,offerManualPlay=false):Promise<void>{
   const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id)return
-  e.allowedToPlay=false;e.generation=task.generation;e.view.webContents.setAudioMuted(true);e.view.webContents.send('campus:media-policy',false)
-  await this.adapter(task.platform).operate(e.view.webContents,'pause')
+  const offer=offerManualPlay?e.manualPlayback:undefined
+  if(!offer)this.clearManualPlayback(e)
+  e.generation=task.generation;this.permitMedia(e,false)
+  const contents=e.view.webContents
+  await this.adapter(task.platform).pause(contents,offer?.target.frame)
+  if(offer&&e.manualPlayback===offer&&this.entries.get(task.platform)===e&&!contents.isDestroyed()&&e.documentRevision===offer.revision&&e.generation===task.generation&&!e.navigationChanged&&contents.getURL()===e.expectedUrl){
+   offer.ready=true;this.changed()
+  }
+ }
+ async waitForManualPlay(task:Task,waitMs=30_000):Promise<Observation>{
+  const entry=this.forTask(task),contents=entry.view.webContents,offer=entry.manualPlayback
+  if(!offer?.ready||offer.waiting||offer.chapterId!==task.chapters[task.chapterIndex]?.id)throw new Error('当前页面不能准备手动播放，请先确认恢复。')
+  const ownsTask=()=>this.entries.get(task.platform)===entry&&entry.accountId===task.accountId&&entry.generation===task.generation&&!contents.isDestroyed()
+  const verify=()=>{
+   if(!ownsTask()||entry.manualPlayback!==offer||entry.documentRevision!==offer.revision||entry.navigationChanged||contents.getURL()!==entry.expectedUrl)throw new Error('原页或任务已变化，请先确认恢复。')
+   if(!entry.visible||this.displayed!==task.platform||this.window.isMinimized()||!this.window.isVisible())throw new Error('请在学习工作台保持当前平台原页可见。')
+  }
+  verify()
+  const waiting=new AbortController(),timeout=AbortSignal.timeout(waitMs),signal=AbortSignal.any([waiting.signal,timeout])
+  offer.waiting=waiting
+  const adapter=this.adapter(task.platform)
+  const read=async()=>{
+   signal.throwIfAborted();verify()
+   let onAbort:()=>void=()=>{}
+   const aborted=new Promise<never>((_,reject)=>{onAbort=()=>reject(signal.reason);signal.addEventListener('abort',onAbort,{once:true})})
+   try{
+    const observation=await Promise.race([adapter.manualObservation(contents,task,offer.target),aborted])
+    signal.throwIfAborted();verify();return observation
+   }finally{signal.removeEventListener('abort',onAbort)}
+  }
+  let granted=false,accepted=false
+  try {
+   let previous=await read()
+   if(previous.state!=='paused')throw new Error('播放器当前未处于可确认的暂停状态，请在原页核对。')
+   // Only the native page starts playback. Keep the queue stopped while observing it.
+   granted=true;this.permitMedia(entry,true,offer.target.frame===contents.mainFrame);this.changed()
+   for (;;) {
+    await delay(750,undefined,{signal})
+    const observed=await read(),elapsed=observed.observedAt-previous.observedAt,progress=observed.currentTime-previous.currentTime
+    if(previous.state==='playing'&&observed.state==='playing'&&elapsed>0&&elapsed<=4000&&progress>0.04&&progress*1000<=elapsed*1.5+500){
+     accepted=true;entry.manualPlayback=undefined;this.changed();return observed
+    }
+    previous=observed
+   }
+  }catch(error){
+   if(waiting.signal.aborted)throw waiting.signal.reason
+   if(timeout.aborted)throw new Error('未检测到原页播放，请准备后再次点击视频的播放按钮。')
+   this.clearManualPlayback(entry)
+   throw error
+  }finally{
+   if(!accepted&&ownsTask()&&granted){
+    this.permitMedia(entry,false)
+    // The preload controls the top document. Stop any nested player as well.
+    await adapter.pause(contents,offer.target.frame).catch(()=>{if(ownsTask())this.close(task.platform,task.id)})
+   }
+   offer.waiting=undefined;this.changed()
+  }
  }
  async observe(task:Task):Promise<Observation>{
   const e=this.forTask(task);if(e.navigationChanged)throw new Error('课程页面已被手动切换。')
@@ -269,7 +349,7 @@ export class BrowserRuntime implements PlaybackRuntime {
   if(e.navigationChanged||e.documentRevision!==revision)throw new Error('课程页面在读取期间已变化，请重新核对后重试。')
   return result
  }
- private forTask(task:Task):Entry{const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id||e.view.webContents.isDestroyed())throw new Error('任务页面已经关闭。');return e}
+ private forTask(task:Task):Entry{const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id||e.accountId!==task.accountId||e.view.webContents.isDestroyed())throw new Error('任务页面已经关闭。');return e}
  contentsFor(accountId:string):WebContents {const account=this.account(accountId);const e=this.entries.get(account.platform);if(!e||e.accountId!==accountId||e.view.webContents.isDestroyed())throw new Error('请先在学习工作台打开这个账号。');return e.view.webContents}
  async checkPage(platform:PlatformId,accountId:string):Promise<Pick<PageCheckReport,'mode'|'courseBound'|'result'>>{
   const entry=this.entries.get(platform)
@@ -283,12 +363,12 @@ export class BrowserRuntime implements PlaybackRuntime {
  show(platform:PlatformId,bounds:Bounds):void{
   const [width,height]=this.window.getContentSize();const clamped={x:Math.max(0,bounds.x),y:Math.max(0,bounds.y),width:Math.max(1,Math.min(bounds.width,width-bounds.x)),height:Math.max(1,Math.min(bounds.height,height-bounds.y))}
   this.displayed=platform;this.lastBounds=clamped
-  for(const [p,e]of this.entries){e.visible=p===platform&&!this.window.isMinimized()&&this.window.isVisible();if(e.visible)e.view.setBounds(clamped);e.view.setVisible(e.visible)}
+  for(const [p,e]of this.entries){e.visible=p===platform&&!this.window.isMinimized()&&this.window.isVisible();if(e.visible)e.view.setBounds(clamped);else this.clearManualPlayback(e,true);e.view.setVisible(e.visible)}
  }
- hide():void{this.displayed=null;for(const e of this.entries.values()){e.visible=false;e.view.setVisible(false)}}
- windowHidden():void{for(const e of this.entries.values()){e.visible=false;e.view.setVisible(false)}}
+ hide():void{this.displayed=null;this.windowHidden()}
+ windowHidden():void{for(const e of this.entries.values()){e.visible=false;this.clearManualPlayback(e,true);e.view.setVisible(false)}}
  windowShown():void{if(this.displayed&&this.lastBounds)this.show(this.displayed,this.lastBounds)}
- setAudio(muteAll:boolean,audible:PlatformId):void{for(const e of this.entries.values())if(!e.view.webContents.isDestroyed())e.view.webContents.setAudioMuted(muteAll||e.platform!==audible||!e.allowedToPlay)}
+ setAudio(muteAll:boolean,audible:PlatformId):void{for(const e of this.entries.values())if(!e.view.webContents.isDestroyed())e.view.webContents.setAudioMuted(muteAll||e.platform!==audible||!e.allowedToPlay||Boolean(e.manualPlayback))}
  async navigate(platform:PlatformId,action:'back'|'reload'|'home'):Promise<void>{
   const e=this.entries.get(platform);if(!e)throw new Error('请先打开账号或课程。');if(e.mode==='task')throw new Error('请先暂停任务，避免导航导致章节混淆。')
   this.cancelNavigation(e.view.webContents,true)
@@ -309,7 +389,7 @@ export class BrowserRuntime implements PlaybackRuntime {
   for(const popup of this.popups.get(account.id)??[])popup.destroy();this.popups.delete(account.id)
   const ses=this.getSession(account);await ses.clearStorageData();await ses.clearCache();await ses.clearAuthCache();await ses.closeAllConnections()
  }
- info():RuntimeInfo[]{return [...this.entries.values()].map(e=>{const url=e.view.webContents.isDestroyed()?'':e.view.webContents.getURL();return {platform:e.platform,taskId:e.taskId,accountId:e.accountId,mode:e.mode,visible:e.visible,url:safeUrl(url),title:platformOf(e.platform).name,loginPending:e.platform==='chaoxing'&&/^https:\/\/passport2\.chaoxing\.com\/login(?:[?#]|$)/.test(url)}})}
- async guardBrowsing():Promise<void>{await Promise.all([...this.entries.values(),...this.directories.values()].filter(e=>!e.allowedToPlay&&!e.view.webContents.isDestroyed()).map(e=>this.adapter(e.platform).operate(e.view.webContents,'pause').catch(()=>{})))}
+ info():RuntimeInfo[]{return [...this.entries.values()].map(e=>{const url=e.view.webContents.isDestroyed()?'':e.view.webContents.getURL();return {platform:e.platform,taskId:e.taskId,accountId:e.accountId,mode:e.mode,visible:e.visible,url:safeUrl(url),title:platformOf(e.platform).name,loginPending:e.platform==='chaoxing'&&/^https:\/\/passport2\.chaoxing\.com\/login(?:[?#]|$)/.test(url),manualPlayback:e.manualPlayback?.ready?(e.allowedToPlay?'waiting':'available'):undefined}})}
+ async guardBrowsing():Promise<void>{await Promise.all([...this.entries.values(),...this.directories.values()].filter(e=>!e.allowedToPlay&&!e.view.webContents.isDestroyed()).map(e=>this.adapter(e.platform).pause(e.view.webContents).catch(()=>{})))}
  closeAll():void{for(const p of [...this.entries.keys()])this.close(p);for(const popups of this.popups.values())for(const p of popups)p.destroy();this.popups.clear()}
 }

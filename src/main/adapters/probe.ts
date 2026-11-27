@@ -95,12 +95,17 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  const active=controls.filter(c=>recipe.activeChapterSelectors.some(s=>c.statusElements.some(el=>visible(el)&&el.matches(s))))
  if(active.length>1&&!issue)issue='页面存在多个当前章节标记，无法可靠确认所选章节。'
  const current=active.length===1?active[0]:null
+ let manualPlaybackRequired=false
  if(operation==='play'){
   if(issue)throw new Error(issue)
   if(!video||video.ended||video.error)throw new Error('无法唯一定位可播放的视频，请在平台手动确认。')
+  if(current&&(locked(current.el,current.context)||/作业|测验|考试|答题/.test(text(current.el))))throw new Error('当前章节需要在平台人工处理。')
   if(expectedUrl!==undefined&&Boolean(target)!==Boolean(current))throw new Error('播放器所对应的章节已变化。')
   if(target&&(!current||target.frameUrl!==location.href||target.selector!==current.selector||target.index!==current.index||target.text!==text(current.el)))throw new Error('播放器所对应的章节已变化。')
-  try{await video.play()}catch{throw new Error('平台要求你点击播放，请在工作台操作后恢复任务。')}
+  try{await video.play()}catch(error){
+   if(!(error instanceof DOMException)||error.name!=='NotAllowedError')throw new Error('播放器未能开始播放。')
+   manualPlaybackRequired=true
+  }
  }
- return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?text(current.el):null,activeTarget:current?{selector:current.selector,text:text(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null}
+ return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?text(current.el):null,activeTarget:current?{selector:current.selector,text:text(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null,...(manualPlaybackRequired?{manualPlaybackRequired:true as const}:{})}
 }
