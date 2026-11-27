@@ -123,6 +123,14 @@ python scripts/source-bundle.py
 
 `reports/release-integrity.json` 记录依赖锁及程序文件摘要；它只证明构建文件一致，不证明真实平台或干净系统兼容。真实课程仍按兼容性报告人工验收。
 
+收到 [本机实测](docs/本机实测步骤.md) 保存的两小时记录后，在仓库根目录用 Python 离线核验，并将 `--version` 改为实际候选版本：
+
+```powershell
+python -B scripts/check-stability-evidence.py 'D:\验收记录\keyu-stability.jsonl' --version 0.1.6
+```
+
+脚本按 [JSON Lines](https://jsonlines.org/) 读取原文件，不修改或上传记录。输出含原文件 SHA-256、三通道观察时长、两次进度之间的最长间隔、章节结束与平台完成标记、页面数和内存摘要。`needs-evidence`（退出码 1）会标出夹具、异常停止、采样缺口、观察时长不足或未看到页面释放；`invalid`（退出码 2）意味着记录格式损坏或包含意外字段。采样或进度缺口超过 20 秒、任一通道观察时长低于两小时的 95%，都会提示核查。`ready-for-manual-review`（退出码 0）仅说明机器记录可入人工复核，仍须对照实际候选构建和实课事实，不能单凭 `fixture:false` 或日志判断真实验收通过。
+
 多个候选可以使用同一个开发版本号。`verify-release.cjs` 默认核对传入 `win-unpacked` 相邻的同版本安装包，也可以用第三个参数显式指定本项目 `release` 内的对应安装包；报告记录具体安装包路径和摘要，避免误取根目录的旧候选安装包。通过此核对仍不能替代安装器实际执行验收。
 
 `install-smoke.cjs` 默认使用当前一致性报告的 `installerPath` 与摘要，显式 `--installer` 也必须与已验证候选的字节一致。使用 `--upgrade-from` 指定本项目 `release` 内的 0.1.4 或更新安装包作为升级起点；原有单个位置参数仍表示升级起点。安装、重装和最终记录前重新检查当前安装包，已有应用或安装项仍会阻止执行。候选选择的离线测试只读取假文件，不安装应用。
