@@ -1,6 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { createRequire } from 'node:module'
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, lstat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { verificationProfilePath } from '../../src/main/core/verification-profile'
+
+const require = createRequire(import.meta.url)
+const { verificationProfile } = require('../../scripts/verification-profile.cjs') as { verificationProfile: (options?: { id?: string; tempDirectory?: string }) => any }
+const temporaryRoots: string[] = []
+
+async function temporaryRoot() {
+ const root = await mkdtemp(join(tmpdir(), 'keyu-verification-profile-test-'))
+ temporaryRoots.push(root)
+ return root
+}
+
+afterEach(async () => {
+ await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
+})
 
 describe('local packaged verification profile',()=>{
  it('is confined to a dedicated temporary directory',()=>{
@@ -9,5 +26,53 @@ describe('local packaged verification profile',()=>{
  })
  it.each(['','../CampusCourseDesktop','C:\\Users\\test','12345678-1234-4123-8123-123456789abc/../other','not-a-uuid'])('rejects invalid IDs instead of falling back to real accounts: %s',id=>{
   expect(()=>verificationProfilePath(id,'/temp')).toThrow('未访问日常账号数据')
+ })
+})
+
+describe('one-time packaged verification profiles',()=>{
+ const id='12345678-1234-4123-8123-123456789abc'
+
+ it('removes only its marked profile after the app exits',async()=>{
+  const tempDirectory=await temporaryRoot()
+  const profile=verificationProfile({id,tempDirectory})
+  const sibling=join(tempDirectory,'CampusCourseDesktop-verification','manual-acceptance-profile')
+  await mkdir(sibling,{recursive:true})
+  await writeFile(join(sibling,'campus.sqlite3'),'preserve')
+  await profile.prepare()
+  profile.markProcessExited()
+  await expect(profile.cleanup()).resolves.toBe(true)
+  await expect(lstat(profile.directory)).rejects.toMatchObject({code:'ENOENT'})
+  await expect(readFile(join(sibling,'campus.sqlite3'),'utf8')).resolves.toBe('preserve')
+ })
+
+ it('refuses cleanup until process exit is confirmed',async()=>{
+  const profile=verificationProfile({id,tempDirectory:await temporaryRoot()})
+  await profile.prepare()
+  await expect(profile.cleanup()).rejects.toThrow('before the app exits')
+  await expect(readFile(join(profile.directory,'.keyu-verification-profile.json'),'utf8')).resolves.toContain(id)
+  profile.markProcessExited()
+  await profile.cleanup()
+ })
+
+ it('retains a profile if its ownership marker has changed',async()=>{
+  const profile=verificationProfile({id,tempDirectory:await temporaryRoot()})
+  await profile.prepare()
+  await writeFile(join(profile.directory,'.keyu-verification-profile.json'),JSON.stringify({application:'other',id}))
+  profile.markProcessExited()
+  await expect(profile.cleanup()).rejects.toThrow('ownership marker')
+  await expect(lstat(profile.directory)).resolves.toBeDefined()
+ })
+
+ it('refuses to remove a reparse-point profile directory',async()=>{
+  const tempDirectory=await temporaryRoot()
+  const profile=verificationProfile({id,tempDirectory})
+  await profile.prepare()
+  const outside=join(tempDirectory,'outside')
+  await mkdir(outside)
+  await rm(profile.directory,{recursive:true})
+  await symlink(outside,profile.directory,process.platform==='win32'?'junction':'dir')
+  profile.markProcessExited()
+  await expect(profile.cleanup()).rejects.toThrow('reparse point')
+  await expect(lstat(outside)).resolves.toBeDefined()
  })
 })

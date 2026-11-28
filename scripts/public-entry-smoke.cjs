@@ -7,21 +7,20 @@ const { verificationProfile } = require('./verification-profile.cjs');
 const root = path.resolve(__dirname, '..');
 const reportFile = path.join(root, 'reports/public-entry-smoke.json');
 const report = { kind: 'real-public-entry-NOT-authenticated-course-acceptance', passed: false, startedAt: new Date().toISOString(), platforms: [] };
+let profilePrepared = false, profileCleaned = false;
 (async () => {
   const env = { ...process.env };
-  delete env.ELECTRON_RUN_AS_NODE; delete env.CAMPUS_TEST_MODE; delete env.CAMPUS_SOAK;
-  await fs.mkdir(path.join(root, '.test-data'), { recursive: true });
+  delete env.ELECTRON_RUN_AS_NODE; delete env.CAMPUS_TEST_MODE; delete env.CAMPUS_SOAK; delete env.CAMPUS_USER_DATA;
   await fs.mkdir(path.join(root, 'reports'), { recursive: true });
   const packaged = process.argv[2] ? path.resolve(process.argv[2]) : null;
-  if (!packaged) env.CAMPUS_USER_DATA = await fs.mkdtemp(path.join(root, '.test-data/public-entry-'));
-  else delete env.CAMPUS_USER_DATA;
   const profile = verificationProfile();
-  const app = await electron.launch({ ...(packaged ? { executablePath: packaged, args: profile.args } : { args: [root] }), env, timeout: 30000 });
   const created = [];
-  let page;
+  let app, page;
   try {
+    await profile.prepare(); profilePrepared = true;
+    app = await electron.launch({ ...(packaged ? { executablePath: packaged, args: profile.args } : { args: [root, ...profile.args] }), env, timeout: 30000 });
     page = await app.firstWindow(); await page.waitForFunction(() => !!window.campus);
-    if (packaged) await profile.verify(app);
+    await profile.verify(app);
     const cmd = c => page.evaluate(c => window.campus.command(c), c);
     const snapshot = () => page.evaluate(() => window.campus.snapshot());
     const before = await snapshot(); assert(before.ok && !before.data.fixtureMode);
@@ -82,7 +81,14 @@ const report = { kind: 'real-public-entry-NOT-authenticated-course-acceptance', 
     if (page) for (const account of created) {
       await page.evaluate(c => window.campus.command(c), { type: 'account.delete', accountId: account.id }).catch(() => {});
     }
-    await app.close();
+    if (app) { await app.close(); profile.markProcessExited(); await profile.cleanup(); profileCleaned = true; }
+    report.temporaryProfileCleaned = profileCleaned;
     await fs.writeFile(reportFile, JSON.stringify(report, null, 2));
   }
-})().catch(error => { console.error(String(error)); process.exitCode = 1; });
+})().catch(async error => {
+  report.passed = false; report.finishedAt = new Date().toISOString(); report.error = String(error);
+  report.temporaryProfile = profileCleaned ? 'cleaned' : profilePrepared ? 'retained' : 'not-created';
+  await fs.mkdir(path.join(root, 'reports'), { recursive: true });
+  await fs.writeFile(reportFile, JSON.stringify(report, null, 2));
+  console.error(String(error)); process.exitCode = 1;
+});
