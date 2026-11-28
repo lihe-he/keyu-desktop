@@ -28,11 +28,11 @@ function sensitiveCourseKey(platform:PlatformId,key:string):boolean {
  return /token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i.test(key)||(platform==='chaoxing'&&/^(?:enc|oldenc|stuenc)$/i.test(key))
 }
 
-function hashParameterKeys(hash:string):string[] {
+function hashParameterKeys(hash:string):(string|null)[] {
  const value=hash.startsWith('#')?hash.slice(1):hash,queryIndex=value.indexOf('?')
  return (queryIndex<0?value:value.slice(queryIndex+1)).split('&').map(parameter=>{
   const separator=parameter.search(/=|%3d/i),key=separator<0?parameter:parameter.slice(0,separator)
-  try{return decodeURIComponent(key)}catch{return key}
+  try{return decodeURIComponent(key)}catch{return null}
  })
 }
 
@@ -40,14 +40,14 @@ function hashParameterKeys(hash:string):string[] {
 export function isPersistableCourseUrl(platform:PlatformId,raw:string):boolean {
  if(!isAllowedUrl(platform,raw))return false
  const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
- return ![...url.searchParams.keys(),...hashKeys].some(key=>sensitiveCourseKey(platform,key))&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
+ return ![...url.searchParams.keys()].some(key=>sensitiveCourseKey(platform,key))&&!hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key))&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
 }
 
 export function chapterIdentityUrl(platform:PlatformId,raw:string):string|null {
  if(!isAllowedUrl(platform,raw)||/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw))return null
  const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
  for(const key of [...url.searchParams.keys()])if(sensitiveCourseKey(platform,key))url.searchParams.delete(key)
- if(hashKeys.some(key=>sensitiveCourseKey(platform,key)))url.hash=''
+ if(hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key)))url.hash=''
  return url.href
 }
 

@@ -59,9 +59,16 @@ describe('credential-bearing course addresses never reach storage',()=>{
   '#/lesson?oldenc=synthetic-context',
   '#route?stuenc=synthetic-context',
   '#route?enc%3Dsynthetic-context',
-  '#route?token=synthetic-context'
+  '#route?token=synthetic-context',
+  '#route?%65nc%3Dsynthetic-context',
+  '#route?%65nc%ZZ=synthetic-context'
  ])('rejects temporary credentials in fragment routes: %s',hash=>{
   const raw=`https://mooc1-2.chaoxing.com/lesson${hash}`
+  expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',raw)).toBe('https://mooc1-2.chaoxing.com/lesson')
+ })
+ it('clears mixed public and sensitive fragment parameters from comparison identities',()=>{
+  const raw='https://mooc1-2.chaoxing.com/lesson#route?tab=video&enc=synthetic-context'
   expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
   expect(chapterIdentityUrl('chaoxing',raw)).toBe('https://mooc1-2.chaoxing.com/lesson')
  })
