@@ -1,23 +1,23 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "chapter-address-20261128-r4",
+  "candidate": "chapter-address-20261128-r5",
   "candidateKind": "development-candidate",
-  "sourceCommit": "e23dfdad2d821109f3624c17cc1791939ef34dbf",
-  "checkedAt": "2026-11-28T12:08:45.144Z",
-  "unpackedDirectory": "release/candidate-0.1.6-chapter-address-20261128-r4/win-unpacked",
+  "sourceCommit": "105c11f64caf69ac6d01ce4d9e787d0b32afd3fe",
+  "checkedAt": "2026-11-28T14:29:43.368Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-address-20261128-r5/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "b6db240d77a79d57b978c32418c227c40b0f6310b71017084d5ebfa04151dbc8",
-  "appAsarSha256": "5f45b24ef9e726d55b83d64c3e02309edd7c4e9512228b91689419a2aaadd1b8",
+  "portableExecutableSha256": "c168ae141b58f8c2149b289f6fb3e807db6bf11287e54b02f980499cf690faa7",
+  "appAsarSha256": "d0c4b767374d814c8970936c79761faa28a2ee45507a69c081fc4ab893b6f2e1",
   "installerSha256": null,
   "checks": {
     "typecheck": "passed",
     "build": "passed",
-    "unitPassed": 363,
+    "unitPassed": 365,
     "desktopPassed": "not run for this candidate",
-    "releaseScriptOfflinePassed": "not run for this candidate",
+    "releaseScriptOfflinePassed": "63 passed",
     "packagedIsolatedLaunch": true,
-    "publicUnauthenticatedEntries": [],
+    "publicUnauthenticatedEntries": ["chaoxing", "icourse", "zhihuishu"],
     "releaseIdentityVerified": "not applicable: directory candidate only",
     "installerSha256Verified": "not applicable: installer not built"
   },
@@ -28,5 +28,5 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "This directory candidate contains the latest source and is for isolated local manual acceptance. No installer, authenticated course result, or clean-Windows result is claimed."
+  "note": "This directory candidate is built from the bound source commit and is for isolated local manual acceptance. No installer, authenticated course result, real-course stability result, or clean-Windows result is claimed."
 }
