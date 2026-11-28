@@ -67,6 +67,9 @@ $releaseRoot = Join-Path -Path $projectRoot -ChildPath 'release'
 if (Test-Path -LiteralPath $releaseRoot) {
     $keepRoot = $null
     if ($KeepCandidate) {
+        if ([System.IO.Path]::IsPathRooted($KeepCandidate)) {
+            throw '保留候选必须使用相对于项目根目录的路径。'
+        }
         $keepRoot = Resolve-FullPath (Join-Path -Path $projectRoot -ChildPath $KeepCandidate)
         Assert-WithinProject $keepRoot $projectRoot
         $releasePrefix = (Resolve-FullPath $releaseRoot).TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
@@ -79,6 +82,7 @@ if (Test-Path -LiteralPath $releaseRoot) {
         Assert-NoReparsePoint $keepRoot
     }
 
+    Assert-NoReparsePoint $releaseRoot
     foreach ($entry in @(Get-ChildItem -LiteralPath $releaseRoot -Force)) {
         $entryPath = Resolve-FullPath $entry.FullName
         if ($keepRoot -and ($entryPath -eq $keepRoot -or $keepRoot.StartsWith($entryPath.TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))) {
