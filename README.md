@@ -119,6 +119,8 @@ if ($LASTEXITCODE -ne 0) { throw '安装校验未通过，停止发布。' }
 python scripts/source-bundle.py
 ```
 
+构建、桌面回归或安装校验失败后，如果不再保留任何候选，运行 `pnpm clean:generated` 清理 `out`、测试结果、测试夹具和 `release` 产物；它不会删除源码、依赖或用户数据。需要保留一个候选时，可执行 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/cleanup-generated.ps1 -KeepCandidate release/candidate-版本-名称`。
+
 打包和安装校验使用专用临时账号目录，先核对隔离路径再操作，绝不使用日常登录会话。安装校验仍会创建并卸载临时安装，发现已有正式安装或运行程序会拒绝运行。此前预检拒绝记录保留在历史提交；2026-11-13 无已有安装和运行程序时，r8 的开发机安装、0.1.4 → 0.1.5 升级、同版本重装与卸载通过，详见 `reports/install-smoke.json`。0.1.3 → 0.1.4 跨版本升级未验收；0.1.3 的历史报告验证了 0.1.2 → 0.1.3，不可替代新版结果。0.1.3 及更早版本不识别隔离校验参数，不可传给当前安装脚本作旧版升级起点。
 
 无开发工具的独立 Windows 10/11 x64 验收步骤见 [干净 Windows 验收](docs/干净Windows验收.md)。`scripts/prepare-acceptance-kit.ps1` 对照构建报告核对候选安装包和 `app.asar`，再生成安装验收材料。随包的取证脚本在测试机记录安装前、首次安装、重装、跨版本升级和卸载的机器事实；窗口启动、快捷方式和测试备注与设置的保留仍需人工确认。
