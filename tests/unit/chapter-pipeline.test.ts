@@ -56,3 +56,24 @@ it('keeps DOM candidates, normalized chapters, and page-check counts consistent'
  expect(JSON.stringify(pageCheck)).not.toMatch(/synthetic-context|synthetic-link|example\.org/)
  expect(pageCheck.frames).toEqual({eligible:1,ignored:0})
 })
+
+it('explains when chapter controls exist but every address is rejected', async () => {
+ document.body.innerHTML='<a class="chapter_item" href="https://example.org/knowledge/cards?knowledgeid=303">视频 外站章节</a>'
+ const frame = {
+  url: location.href,
+  detached: false,
+  framesInSubtree: [] as WebFrameMain[],
+ } as unknown as WebFrameMain & { framesInSubtree: WebFrameMain[] }
+ frame.framesInSubtree = [frame]
+ const contents = Object.assign(new EventEmitter(), {
+  mainFrame: frame,
+  isDestroyed: () => false,
+  isLoading: () => false,
+  executeJavaScriptInIsolatedWorld: vi.fn(async () => probeDocument(recipes.chaoxing)),
+ }) as unknown as WebContents
+
+ const error=await new PlatformAdapter('chaoxing').chapters(contents, course).then(()=>null,(reason:unknown)=>reason)
+ expect(error).toBeInstanceOf(Error)
+ expect((error as Error).message).toBe('识别到 1 个章节控件，但地址或来源页面无法安全关联。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。')
+ expect((error as Error).message).not.toMatch(/https?:\/\/|example\.org|knowledgeid/)
+})

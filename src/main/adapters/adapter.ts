@@ -138,9 +138,11 @@ export class PlatformAdapter {
   return matches[0]
  }
  async chapters(contents: WebContents, course: Course): Promise<Chapter[]> {
+  let rejectedCandidates=0
   for(let attempt=0;attempt<3;attempt++){
    const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
    const output=new Map<string,Chapter>()
+   rejectedCandidates=probes.reduce((sum,p)=>sum+p.chapters.length,0)
    for(const p of probes)for(const c of p.chapters){
      const url=chapterIdentityUrl(this.platform,c.url),frameUrl=c.target?chapterIdentityUrl(this.platform,c.target.frameUrl):null
      if(!url||(c.target&&!frameUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
@@ -151,6 +153,7 @@ export class PlatformAdapter {
    if(output.size)return [...output.values()]
    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400))
   }
+  if(rejectedCandidates)throw new Error(`识别到 ${rejectedCandidates} 个章节控件，但地址或来源页面无法安全关联。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。`)
   throw new Error('未可靠识别章节。请先点“打开原页”，在平台课程页打开“章节/目录”并等待列表出现，再回到这里选择章节；当前结构可能尚未适配。')
  }
  async observation(contents: WebContents, task: Task): Promise<Observation> {
