@@ -1,13 +1,13 @@
 {
   "passed": true,
-  "at": "2026-11-12T06:42:30.640Z",
-  "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.5-r8\\win-unpacked\\CampusCourseDesktop.exe",
+  "at": "2026-11-28T12:05:46.840Z",
+  "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.6-chapter-address-20261128-r4\\win-unpacked\\CampusCourseDesktop.exe",
   "isolatedVerification": true,
   "environment": {
     "packaged": true,
     "userData": "%TEMP%/CampusCourseDesktop-verification/[test-profile]",
     "testHook": "undefined",
-    "version": "0.1.5"
+    "version": "0.1.6"
   },
   "emptyProduction": true,
   "accountRoundtrip": true,
