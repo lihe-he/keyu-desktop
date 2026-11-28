@@ -137,11 +137,14 @@ export class PlatformAdapter {
   return matches[0]
  }
  async chapters(contents: WebContents, course: Course): Promise<Chapter[]> {
-  const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
-  const output=new Map<string,Chapter>()
-  for(const p of probes)for(const c of p.chapters)if(isPersistableCourseUrl(this.platform,c.url)&&(!c.target||isPersistableCourseUrl(this.platform,c.target.frameUrl))){const id=fingerprint(JSON.stringify([course.id,c.title,c.url,c.target?.selector??'',c.target?.index??null,c.target?.frameUrl??'']));if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url:c.url,kind:c.kind,locked:c.locked,completion:c.completion,target:c.target})}
-  if(!output.size)throw new Error('未可靠识别章节。请打开课程章节目录；当前结构可能尚未适配。')
-  return [...output.values()]
+  for(let attempt=0;attempt<3;attempt++){
+   const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
+   const output=new Map<string,Chapter>()
+   for(const p of probes)for(const c of p.chapters)if(isPersistableCourseUrl(this.platform,c.url)&&(!c.target||isPersistableCourseUrl(this.platform,c.target.frameUrl))){const id=fingerprint(JSON.stringify([course.id,c.title,c.url,c.target?.selector??'',c.target?.index??null,c.target?.frameUrl??'']));if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url:c.url,kind:c.kind,locked:c.locked,completion:c.completion,target:c.target})}
+   if(output.size)return [...output.values()]
+   if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400))
+  }
+  throw new Error('未可靠识别章节。请先点“打开原页”，在平台课程页打开“章节/目录”并等待列表出现，再回到这里选择章节；当前结构可能尚未适配。')
  }
  async observation(contents: WebContents, task: Task): Promise<Observation> {
   return this.observeProbes(contents,task,await this.read(contents))

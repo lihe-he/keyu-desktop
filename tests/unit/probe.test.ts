@@ -26,6 +26,19 @@ it('reads the observed v24 heading structure without treating course closure as 
 it.each(platformIds)('reads candidate chapter structure for %s without asserting real compatibility',async p=>{const cls=p==='chaoxing'?'chapter_item':p==='icourse'?'j-lesson':'video-item';document.body.innerHTML='<a class="'+cls+'" href="https://www.chaoxing.com/course/1">视频 第一章</a>';const r=await probeDocument(recipes[p]);expect(r.chapters).toHaveLength(1);expect(r.chapters[0].kind).toBe('video')})
 it('reads visible media state and explicit ended',async()=>{media();let r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('playing');document.querySelector('video')!.remove();media({ended:true,currentTime:10});r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('ended')})
 it('does not infer ended solely from matching times',async()=>{media({currentTime:10,paused:true});expect((await probeDocument(recipes.chaoxing)).media?.state).toBe('paused')})
+it('reads the modern Chaoxing knowledge-id chapter tree',async()=>{
+ document.body.innerHTML=`<ul id="chapter-tree">
+  <li id="cur101" data-knowledgeid="101"><a href="https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=1&knowledgeid=101"><span class="chapter_title">视频 第一节</span></a></li>
+  <li id="cur102" data-knowledge-id="102"><a href="https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=1&knowledgeid=102"><span class="catalogTitle">视频 第二节</span></a></li>
+ </ul>`
+ const r=await probeDocument(recipes.chaoxing)
+ expect(r.chapters.map(c=>c.title)).toEqual(['视频 第一节','视频 第二节'])
+ expect(r.chapters.map(c=>c.url)).toEqual([
+  'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=1&knowledgeid=101',
+  'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=1&knowledgeid=102',
+ ])
+ expect(r.chapters.every(c=>c.target?.frameUrl===location.href)).toBe(true)
+})
 it('does not choose among multiple visible videos',async()=>{media();media();expect((await probeDocument(recipes.chaoxing)).media).toBeNull();await expect(probeDocument(recipes.chaoxing,'play')).rejects.toThrow('唯一')})
 it('reports a distinct result for a browser requiring a user gesture',async()=>{
  media({paused:true,currentTime:0});vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException('gesture required','NotAllowedError'))
