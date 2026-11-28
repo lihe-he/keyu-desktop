@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Account, Course, Task, Chapter, PlatformId, RuntimeInfo, Bounds, Observation } from '../shared/contracts'
 import { platformOf } from '../shared/platforms'
-import { isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
+import { chapterIdentityUrl, isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
 import type { PlaybackRuntime } from './core/engine'
 import type { PageCheckReport } from '../shared/page-check'
 import { PlatformAdapter, type PlaybackFrame } from './adapters/adapter'
@@ -207,17 +207,33 @@ export class BrowserRuntime implements PlaybackRuntime {
  }
  async open(task:Task,chapter:Chapter):Promise<void>{
   const account=this.account(task.accountId);const previous=this.entries.get(task.platform)
-  // Preserve the current DOM for in-page chapter controls; do not reload and trust an old index.
+  const sameTaskPage=Boolean(previous?.taskId===task.id&&previous.accountId===task.accountId&&!previous.view.webContents.isDestroyed())
+  const boundBrowsePage=Boolean(previous?.mode==='browse'&&previous.accountId===task.accountId&&previous.browsingCourseId===task.courseId&&!previous.view.webContents.isDestroyed())
+  if(chapter.target&&!sameTaskPage&&!boundBrowsePage)throw new Error('请先打开这门课程并重新读取章节，再恢复任务。')
   let entry:Entry
-  if(previous?.taskId===task.id&&previous.accountId===task.accountId&&!previous.view.webContents.isDestroyed()){
-   this.clearManualPlayback(previous)
-   entry=previous;entry.generation=task.generation;entry.expectedUrl='';entry.navigationChanged=false
+  if(sameTaskPage){
+   this.clearManualPlayback(previous!)
+   entry=previous!;entry.generation=task.generation;entry.expectedUrl='';entry.navigationChanged=false
    this.permitMedia(entry,false)
-  }else entry=this.create(account,'task',task)
+  }else if(boundBrowsePage){
+   entry=previous!;entry.mode='task';entry.taskId=task.id;entry.generation=task.generation;entry.expectedUrl='';entry.navigationChanged=false;entry.browsingCourseId=undefined
+   this.permitMedia(entry,false)
+   this.closeDirectory(task.platform)
+  }else{
+   entry=this.create(account,'task',task)
+  }
   const contents=entry.view.webContents;const adapter=this.adapter(task.platform)
   const courseUrl=chapter.target?.frameUrl??chapter.url
-  const hasTargetFrame=contents.mainFrame.framesInSubtree.some(f=>f.url===courseUrl)
-  if(!hasTargetFrame)await this.load(entry,courseUrl)
+  let directPage=false
+  if(chapter.target){
+   directPage=chapterIdentityUrl(task.platform,contents.getURL())===chapterIdentityUrl(task.platform,chapter.url)
+   const targetFrames=contents.mainFrame.framesInSubtree.filter(frame=>!frame.detached&&isAllowedUrl(task.platform,frame.url)&&chapterIdentityUrl(task.platform,frame.url)===chapter.target?.frameUrl)
+   if(!targetFrames.length&&!directPage){
+    if(!sameTaskPage&&!boundBrowsePage)throw new Error('章节所在课程页面已变化，请先打开这门课程并重新读取章节。')
+    await this.load(entry,courseUrl)
+   }
+   if(targetFrames.length>1)throw new Error('章节来源页面不唯一，请重新读取章节后重试。')
+  }else if(contents.getURL()!==courseUrl)await this.load(entry,courseUrl)
   if(this.entries.get(task.platform)!==entry||entry.generation!==task.generation)return
   if(chapter.target){
    const target=chapter.target,readRevision=entry.documentRevision,probes=await adapter.read(contents)
@@ -226,14 +242,14 @@ export class BrowserRuntime implements PlaybackRuntime {
    const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
    // The current frame, control and destination must all identify one chapter;
    // a stable title or index does not authorize a cached URL after link drift.
-   const matches=probes.flatMap(p=>p.chapters).filter(c=>c.url===chapter.url&&c.target?.selector===target.selector&&c.target?.text===target.text&&c.target?.index===target.index&&c.target?.frameUrl===target.frameUrl)
+   const matches=probes.flatMap(p=>p.chapters).filter(c=>chapterIdentityUrl(task.platform,c.url)===chapter.url&&c.target?.selector===target.selector&&c.target?.text===target.text&&c.target?.index===target.index&&(directPage||chapterIdentityUrl(task.platform,c.target.frameUrl)===target.frameUrl))
    if(matches.length!==1)throw new Error('章节目录发生变化，无法确认目标，请重新读取课程。')
    const item=matches[0]
    if(item.locked)throw new Error('下一章节尚未解锁，请先在平台处理。')
    if(item.kind==='manual')throw new Error('当前章节需要人工处理，请先在平台处理，再重新读取章节。')
-   const direct=chapter.url!==target.frameUrl
-   if(direct)await this.load(entry,chapter.url)
-   else {await adapter.openChapter(contents,chapter);await new Promise(resolve=>setTimeout(resolve,1200))}
+   const direct=directPage||Boolean(item.target&&chapterIdentityUrl(task.platform,item.url)!==chapterIdentityUrl(task.platform,item.target.frameUrl))
+   if(direct){if(!isAllowedUrl(task.platform,item.url))throw new Error('章节目标不在平台允许范围内，请在平台页面手动打开。');if(chapterIdentityUrl(task.platform,contents.getURL())!==chapterIdentityUrl(task.platform,item.url))await this.load(entry,item.url)}
+   else {await adapter.openChapter(contents,{...chapter,target:item.target});await new Promise(resolve=>setTimeout(resolve,1200))}
   }
   if(this.entries.get(task.platform)!==entry||entry.generation!==task.generation)return
   entry.expectedUrl=contents.getURL();entry.navigationChanged=false

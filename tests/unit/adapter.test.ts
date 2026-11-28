@@ -3,6 +3,8 @@ import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import type { Chapter, Task } from '../../src/shared/contracts'
 import { PlatformAdapter } from '../../src/main/adapters/adapter'
+import { summarizePage } from '../../src/main/adapters/page-check'
+import { isPersistableCourseUrl } from '../../src/main/core/security'
 import type { PageProbe } from '../../src/main/adapters/types'
 import { makeAccount, makeCourse } from './helpers'
 
@@ -47,10 +49,36 @@ describe('chapter identity and observation',()=>{
   expect(first).toHaveLength(2);expect(new Set(first.map(c=>c.id)).size).toBe(2)
   expect(first.map(c=>c.id)).toEqual(second.map(c=>c.id));expect(first.map(c=>c.target?.index)).toEqual([0,1])
  })
- it('continues to reject signed target frame URLs even when chapter links are stable',async()=>{
-  const a=new PlatformAdapter('chaoxing'),c=chapter(0);c.target!.frameUrl=course.url+'?token=synthetic-context'
-  vi.spyOn(a,'read').mockResolvedValue([{...probe(),chapters:[c]}])
-  await expect(a.chapters(contents,course)).rejects.toThrow('未可靠识别章节')
+ it('returns safe chapter identities when source and link URLs carry temporary context',async()=>{
+  const a=new PlatformAdapter('chaoxing'),rawFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
+  const rawUrl='https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&stuenc=synthetic-context'
+  const rawChapter={...chapter(0),url:rawUrl,target:{...chapter(0).target!,frameUrl:rawFrame}}
+  vi.spyOn(a,'read').mockResolvedValue([{...probe(),url:rawFrame,chapters:[rawChapter]}])
+  const result=await a.chapters(contents,course)
+  expect(result).toHaveLength(1)
+  expect(result[0].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
+  expect(result[0].target?.frameUrl).toBe('https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101')
+  expect(JSON.stringify(result)).not.toMatch(/synthetic-context|stuenc/)
+  expect(isPersistableCourseUrl('chaoxing',rawFrame)).toBe(false)
+ })
+ it('reports all chapters usable through safe identities without exposing temporary values',()=>{
+  const rawFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
+  const rawUrl='https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&enc=synthetic-context'
+  const chapters=Array.from({length:12},(_,index)=>({...chapter(index),url:rawUrl.replace('knowledgeid=301',`knowledgeid=${301+index}`),target:{...chapter(index).target!,frameUrl:rawFrame,index}}))
+  const result=summarizePage('chaoxing',{eligible:2,ignored:0},[{...probe(),url:rawFrame,chapters}])
+  expect(result).toMatchObject({status:'read',chapterCandidates:12,usableChapters:12,finding:null})
+  expect(JSON.stringify(result)).not.toMatch(/synthetic-context|enc=/)
+ })
+ it('resolves a stored safe frame identity to one live frame for native chapter controls',async()=>{
+  const rawFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
+  const mainFrame={url:'https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=101',detached:false,framesInSubtree:[] as unknown[]}
+  const childFrame={url:rawFrame,detached:false,executeJavaScript:vi.fn().mockResolvedValue(null)}
+  mainFrame.framesInSubtree=[mainFrame,childFrame]
+  const liveContents={isDestroyed:()=>false,mainFrame} as unknown as WebContents
+  const safeTarget={...chapter(0).target!,frameUrl:'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101'}
+  await new PlatformAdapter('chaoxing').openChapter(liveContents,{...chapter(0),url:safeTarget.frameUrl,target:safeTarget})
+  expect(childFrame.executeJavaScript).toHaveBeenCalledTimes(1)
+  expect(childFrame.executeJavaScript.mock.calls[0][0]).toContain(rawFrame)
  })
  it('rejects the wrong active target even when its caption matches',async()=>{
   const a=new PlatformAdapter('chaoxing');vi.spyOn(a,'read').mockResolvedValue([probe(1)])

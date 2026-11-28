@@ -1,6 +1,6 @@
 import type { PlatformId } from '../../shared/contracts'
 import type { PageCheckFinding, PageCheckFrames, PageCheckLayout, PageCheckResult } from '../../shared/page-check'
-import { courseIdentityUrl, isAllowedUrl, isPersistableCourseUrl } from '../core/security'
+import { chapterIdentityUrl, courseIdentityUrl, isAllowedUrl, isPersistableCourseUrl } from '../core/security'
 import type { PageProbe } from './types'
 
 export function videoCount(probe: PageProbe): number {
@@ -30,8 +30,9 @@ export function summarizePage(platform: PlatformId, frames: PageCheckFrames, pro
    if (identity) courses.add(identity)
   }
   chapterCandidates += probe.chapters.length
-  usableChapters += probe.chapters.filter(chapter => isPersistableCourseUrl(platform, chapter.url) &&
-   (!chapter.target || isPersistableCourseUrl(platform, chapter.target.frameUrl))).length
+  usableChapters += probe.chapters.filter(chapter => chapter.target
+   ? chapterIdentityUrl(platform, chapter.url) !== null && chapterIdentityUrl(platform, chapter.target.frameUrl) !== null
+   : isPersistableCourseUrl(platform, chapter.url)).length
   visibleVideos += videoCount(probe)
  }
  if (courses.size) layouts.add('directory')

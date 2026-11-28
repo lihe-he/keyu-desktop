@@ -24,14 +24,31 @@ export function trustedSender(senderId: number, expectedId: number, isMainFrame:
 }
 export const partitionFor = (platform: PlatformId, accountId: string): string => 'persist:campus-' + platform + '-' + fingerprint(accountId)
 
+function sensitiveCourseKey(platform:PlatformId,key:string):boolean {
+ return /token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i.test(key)||(platform==='chaoxing'&&/^(?:enc|oldenc|stuenc)$/i.test(key))
+}
+
+function hashParameterKeys(hash:string):string[] {
+ const value=hash.startsWith('#')?hash.slice(1):hash,queryIndex=value.indexOf('?')
+ return (queryIndex<0?value:value.slice(queryIndex+1)).split('&').map(parameter=>{
+  const separator=parameter.search(/=|%3d/i),key=separator<0?parameter:parameter.slice(0,separator)
+  try{return decodeURIComponent(key)}catch{return key}
+ })
+}
+
 // Signed login routes are intentionally not persisted as course addresses.
 export function isPersistableCourseUrl(platform:PlatformId,raw:string):boolean {
  if(!isAllowedUrl(platform,raw))return false
- const url=new URL(raw);const sensitive=/token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i
- const chaoxingContext=/^(?:enc|oldenc|stuenc)$/i
- if([...url.searchParams.keys()].some(k=>sensitive.test(k)||(platform==='chaoxing'&&chaoxingContext.test(k))))return false
- const sensitiveHashParameter=platform==='chaoxing'?/(?:^|[&#?])(?:token|ticket|password|secret|authorization|sessionid|ckenc|oldenc|stuenc|enc)(?:=|%3d)/i:/(?:^|[&#?])(?:token|ticket|password|secret|authorization|sessionid|ckenc)(?:=|%3d)/i
- return !sensitiveHashParameter.test(url.hash)&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
+ const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
+ return ![...url.searchParams.keys(),...hashKeys].some(key=>sensitiveCourseKey(platform,key))&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
+}
+
+export function chapterIdentityUrl(platform:PlatformId,raw:string):string|null {
+ if(!isAllowedUrl(platform,raw)||/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw))return null
+ const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
+ for(const key of [...url.searchParams.keys()])if(sensitiveCourseKey(platform,key))url.searchParams.delete(key)
+ if(hashKeys.some(key=>sensitiveCourseKey(platform,key)))url.hash=''
+ return url.href
 }
 
 // A v24 URL without its signature is an identity only. Never navigate to this

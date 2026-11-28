@@ -3,6 +3,8 @@ import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Account, Course, Task, Settings, Notice, StudyInterval } from '../shared/contracts'
 import { defaultSettings } from '../shared/contracts'
+import { platformOf } from '../shared/platforms'
+import { chapterIdentityUrl, isPersistableCourseUrl } from './core/security'
 import type { Repository } from './core/repository'
 export class Store implements Repository {
  private db: Database.Database
@@ -33,8 +35,24 @@ export class Store implements Repository {
  removeAccount(id: string): void { this.db.prepare('DELETE FROM accounts WHERE id=?').run(id) }
  courses(accountId?: string): Course[] { const all=this.all<Course>('courses'); return accountId ? all.filter(c=>c.accountId===accountId) : all }
  saveCourses(courses: Course[]): void { const statement=this.db.prepare('INSERT INTO courses VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload'); this.db.transaction(()=>{for(const c of courses)statement.run(c.id,c.accountId,JSON.stringify(c))})() }
- tasks(): Task[] { return this.all<Task>('tasks').sort((a,b)=>a.position-b.position||a.createdAt-b.createdAt) }
- saveTask(t: Task): void { this.db.prepare('INSERT INTO tasks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(t.id,t.accountId,JSON.stringify(t)) }
+ private safeTask(task:Task):Task {
+  const chapters=(Array.isArray(task.chapters)?task.chapters:[]).map(chapter=>{
+   const url=chapterIdentityUrl(task.platform,chapter.url),frameUrl=chapter.target?chapterIdentityUrl(task.platform,chapter.target.frameUrl):null
+   if(!url||(chapter.target&&!frameUrl)||(!chapter.target&&!isPersistableCourseUrl(task.platform,chapter.url)))return {id:chapter.id,courseId:chapter.courseId,title:chapter.title,url:platformOf(task.platform).home,kind:'manual' as const,locked:true,completion:'unknown' as const,target:undefined}
+   return {id:chapter.id,courseId:chapter.courseId,title:chapter.title,url,kind:chapter.kind,locked:chapter.locked,completion:chapter.completion,target:chapter.target?{selector:chapter.target.selector,text:chapter.target.text,index:chapter.target.index,frameUrl:frameUrl!}:undefined}
+  })
+  return {id:task.id,platform:task.platform,accountId:task.accountId,courseId:task.courseId,title:task.title,chapterIds:task.chapterIds,chapters,chapterIndex:task.chapterIndex,status:task.status,playbackState:task.playbackState,observedAt:task.observedAt,reason:task.reason,createdAt:task.createdAt,updatedAt:task.updatedAt,position:task.position,currentTime:task.currentTime,duration:task.duration,playbackEnded:task.playbackEnded,platformCompletion:task.platformCompletion,generation:task.generation}
+ }
+ tasks(): Task[] {
+  const rows=this.db.prepare('SELECT id,payload FROM tasks').all() as {id:string;payload:string}[],update=this.db.prepare('UPDATE tasks SET payload=? WHERE id=?')
+  const tasks=rows.map(row=>{
+   const safe=this.safeTask(JSON.parse(row.payload) as Task),payload=JSON.stringify(safe)
+   if(payload!==row.payload)update.run(payload,row.id)
+   return safe
+  })
+  return tasks.sort((a,b)=>a.position-b.position||a.createdAt-b.createdAt)
+ }
+ saveTask(t: Task): void { const safe=this.safeTask(t);this.db.prepare('INSERT INTO tasks VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(safe.id,safe.accountId,JSON.stringify(safe)) }
  settings(): Settings { const s=this.db.prepare('SELECT payload FROM settings WHERE id=1').get() as {payload:string}|undefined; return {...defaultSettings,...(s?JSON.parse(s.payload):{})} }
  saveSettings(s: Settings): void { this.db.prepare('INSERT INTO settings VALUES(1,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload').run(JSON.stringify(s)) }
  notices(): Notice[] { return this.all<Notice>('notices').sort((a,b)=>b.createdAt-a.createdAt) }

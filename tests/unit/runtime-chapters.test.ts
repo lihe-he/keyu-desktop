@@ -4,13 +4,14 @@ import { session, WebContentsView, type BrowserWindow, type Session } from 'elec
 import { BrowserRuntime } from '../../src/main/runtime'
 import { PlatformAdapter } from '../../src/main/adapters/adapter'
 import type { PageProbe } from '../../src/main/adapters/types'
-import type { Account, Chapter, Observation, Task } from '../../src/shared/contracts'
+import type { Account, Chapter, Course, Observation, Task } from '../../src/shared/contracts'
 
 vi.mock('electron',()=>({BrowserWindow:vi.fn(),WebContentsView:vi.fn(),session:{fromPartition:vi.fn()}}))
 
 const frameUrl='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101'
 const chapterUrl='https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301'
 const account:Account={id:'synthetic-account',platform:'chaoxing',label:'合成章节账号',createdAt:0,loginStatus:'unknown'}
+const course:Course={id:'synthetic-course',accountId:account.id,platform:'chaoxing',title:'合成课程',url:'https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=101',updatedAt:1,completion:'unknown'}
 const chapter:Chapter={id:'synthetic-chapter',courseId:'synthetic-course',title:'合成视频章节',url:chapterUrl,kind:'video',locked:false,completion:'unknown',target:{selector:'.chapter_item',text:'合成视频章节',index:0,frameUrl}}
 const task:Task={id:'synthetic-task',platform:'chaoxing',accountId:account.id,courseId:chapter.courseId,title:'合成任务',chapterIds:[chapter.id],chapters:[chapter],chapterIndex:0,status:'running',reason:null,createdAt:0,updatedAt:0,position:0,currentTime:0,duration:0,playbackEnded:false,platformCompletion:'unknown',generation:1}
 type ProbeChapter=PageProbe['chapters'][number]
@@ -33,6 +34,12 @@ let observation:MockInstance<PlatformAdapter['observation']>
 const resultOf=(promise:Promise<void>)=>promise.then(()=>null,error=>error as Error)
 const contentsFor=()=>runtime.contentsFor(account.id) as unknown as FakeContents
 async function flush(){for(let n=0;n<10;n++)await Promise.resolve()}
+async function openBoundCourse(){
+ await runtime.browseCourse(account,course)
+ const contents=contentsFor()
+ contents.mainFrame.framesInSubtree=[{url:course.url},{url:frameUrl}]
+ return contents
+}
 
 beforeEach(()=>{
  vi.useFakeTimers();vi.clearAllMocks()
@@ -48,15 +55,17 @@ afterEach(()=>{runtime.closeAll();vi.restoreAllMocks();vi.useRealTimers()})
 
 describe('current chapter target validation',()=>{
  it('does not substitute an identically labelled control in a different frame',async()=>{
+  await openBoundCourse()
   const otherFrame=frameUrl+'&tab=other'
   read.mockResolvedValue([probe([]),probe([freshChapter({target:{...chapter.target!,frameUrl:otherFrame}})],otherFrame)])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
-  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(contents.loadURL).toHaveBeenCalledWith(frameUrl)
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(contents.loadURL).toHaveBeenCalledWith(course.url)
   expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
  })
 
  it('stops when the same control now points to another URL',async()=>{
+  await openBoundCourse()
   read.mockResolvedValue([probe([freshChapter({url:chapterUrl.replace('knowledgeid=301','knowledgeid=302')})])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
@@ -64,6 +73,7 @@ describe('current chapter target validation',()=>{
  })
 
  it('rejects multiple current matches instead of trusting the first frame',async()=>{
+  await openBoundCourse()
   read.mockResolvedValue([probe([freshChapter()]),probe([freshChapter()])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain('章节目录发生变化')
@@ -74,6 +84,7 @@ describe('current chapter target validation',()=>{
   [{kind:'manual' as const},'人工'],
   [{locked:true},'尚未解锁']
  ])('stops when the current chapter changes its access or type %#',async(patch,message)=>{
+  await openBoundCourse()
   read.mockResolvedValue([probe([freshChapter(patch)])])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toContain(message)
@@ -81,6 +92,7 @@ describe('current chapter target validation',()=>{
  })
 
  it.each(['登录已失效，请先在平台登录。','页面要求验证码，请在原页人工处理。'])('preserves a current platform challenge before opening the chapter: %s',async issue=>{
+  await openBoundCourse()
   read.mockResolvedValue([{...probe([freshChapter()]),issue}])
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect((await result)?.message).toBe(issue)
@@ -88,6 +100,7 @@ describe('current chapter target validation',()=>{
  })
 
  it('does not use a chapter read that arrives after its task page was closed',async()=>{
+  await openBoundCourse()
   let completeRead!:(value:PageProbe[])=>void
   read.mockReturnValue(new Promise<PageProbe[]>(resolve=>{completeRead=resolve}))
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
@@ -98,6 +111,7 @@ describe('current chapter target validation',()=>{
  })
 
  it('opens the stored direct URL after one exact current target match',async()=>{
+  await openBoundCourse()
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()
   expect(await result).toBeNull();expect(contents.loadURL).toHaveBeenCalledTimes(2)
   expect(contents.loadURL).toHaveBeenNthCalledWith(2,chapterUrl)
@@ -105,6 +119,7 @@ describe('current chapter target validation',()=>{
  })
 
  it('keeps the existing in-page control flow after one exact current target match',async()=>{
+  await openBoundCourse()
   const inPage:Chapter={...chapter,url:frameUrl},inPageTask={...task,chapters:[inPage]}
   read.mockResolvedValue([probe([freshChapter({url:frameUrl})])])
   const result=resultOf(runtime.open(inPageTask,inPage)),contents=contentsFor()
@@ -112,10 +127,51 @@ describe('current chapter target validation',()=>{
   expect(await result).toBeNull();expect(contents.loadURL).toHaveBeenCalledTimes(1)
   expect(openChapter).toHaveBeenCalledWith(contents,inPage);expect(observation).toHaveBeenCalledTimes(1)
  })
+
+ it('rebinds a sanitized chapter identity to the fresh source URL in the open course page',async()=>{
+  await runtime.browseCourse(account,course)
+  const contents=contentsFor(),signedFrameUrl=frameUrl+'&enc=synthetic-context',signedChapterUrl=chapterUrl+'&stuenc=synthetic-context'
+  contents.mainFrame.framesInSubtree=[{url:course.url},{url:signedFrameUrl}]
+  const safeChapter:Chapter={...chapter,url:chapterUrl,target:{...chapter.target!,frameUrl}}
+  const current=freshChapter({url:signedChapterUrl,target:{...chapter.target!,frameUrl:signedFrameUrl}})
+  read.mockResolvedValue([probe([current])])
+  const safeTask={...task,chapters:[safeChapter],chapterIds:[safeChapter.id]}
+  const result=resultOf(runtime.open(safeTask,safeChapter))
+  await flush();await vi.advanceTimersByTimeAsync(0)
+  expect(await result).toBeNull()
+  expect(contents.loadURL).toHaveBeenNthCalledWith(2,signedChapterUrl)
+  expect(JSON.stringify(safeTask)).not.toMatch(/synthetic-context|stuenc|enc=/)
+  expect(openChapter).not.toHaveBeenCalled()
+ })
+
+ it('refuses to restore a target chapter after its task page has closed',async()=>{
+  await openBoundCourse()
+  const contents=contentsFor()
+  const firstOpen=resultOf(runtime.open(task,chapter))
+  await flush();expect(await firstOpen).toBeNull()
+  runtime.close(task.platform,task.id)
+  const viewCount=vi.mocked(WebContentsView).mock.calls.length
+  const result=await resultOf(runtime.open(task,chapter))
+  expect(result?.message).toContain('请先打开这门课程并重新读取章节')
+  expect(contents.isDestroyed()).toBe(true)
+  expect(WebContentsView).toHaveBeenCalledTimes(viewCount)
+ })
+
+ it('preserves a different course page when a stored target cannot be rebound',async()=>{
+  const otherCourse={...course,id:'other-course',title:'其他课程',url:course.url.replace('courseid=101','courseid=202')}
+  await runtime.browseCourse(account,otherCourse)
+  const contents=contentsFor(),viewCount=vi.mocked(WebContentsView).mock.calls.length
+  const result=await resultOf(runtime.open(task,chapter))
+  expect(result?.message).toContain('请先打开这门课程并重新读取章节')
+  expect(contents.isDestroyed()).toBe(false)
+  expect(contents.loadURL).toHaveBeenCalledTimes(1)
+  expect(WebContentsView).toHaveBeenCalledTimes(viewCount)
+ })
 })
 
 describe('observation document ownership',()=>{
  it.each(['different-page','same-url-reload','child-frame'] as const)('rejects a late player result after %s navigation',async navigation=>{
+  await openBoundCourse()
   await runtime.open(task,chapter)
   const contents=contentsFor(),oldObservation={taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl} satisfies Observation
   let completeRead!:(value:Observation)=>void
@@ -129,6 +185,7 @@ describe('observation document ownership',()=>{
  })
 
  it('rejects a result from a task view that was closed while reading',async()=>{
+  await openBoundCourse()
   await runtime.open(task,chapter)
   let completeRead!:(value:Observation)=>void
   observation.mockReturnValueOnce(new Promise(resolve=>{completeRead=resolve}))
@@ -139,6 +196,7 @@ describe('observation document ownership',()=>{
  })
 
  it('does not navigate with chapter evidence from before a same-address reload',async()=>{
+  await openBoundCourse()
   let completeRead!:(value:PageProbe[])=>void
   read.mockReturnValueOnce(new Promise(resolve=>{completeRead=resolve}))
   const result=resultOf(runtime.open(task,chapter)),contents=contentsFor()

@@ -1,4 +1,4 @@
-import { isPersistableCourseUrl, courseIdentityUrl } from '../../src/main/core/security'
+import { chapterIdentityUrl, isPersistableCourseUrl, courseIdentityUrl } from '../../src/main/core/security'
 import { describe,it,expect } from 'vitest'
 import { isAllowedUrl,isAuthenticationUrl,partitionFor,trustedSender,safeUrl,redact } from '../../src/main/core/security'
 import { commandSchema } from '../../src/shared/validation'
@@ -43,6 +43,27 @@ describe('credential-bearing course addresses never reach storage',()=>{
  it('limits Chaoxing-specific context filtering to Chaoxing and matches exact hash parameters',()=>{
   expect(isPersistableCourseUrl('icourse','https://www.icourse163.org/learn/COURSE-101?enc=public-course-id')).toBe(true)
   expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course#silence=public')).toBe(true)
+ })
+ it('creates comparison-only chapter identities without temporary context parameters',()=>{
+  const raw='https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&enc=synthetic&oldenc=synthetic&stuenc=synthetic&token=secret'
+  const identity=chapterIdentityUrl('chaoxing',raw)
+  expect(identity).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
+  expect(identity).not.toMatch(/enc|token|synthetic|secret/)
+  expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing','https://mooc1-2.chaoxing.com/lesson#lesson?signature=synthetic')).toBe('https://mooc1-2.chaoxing.com/lesson')
+  expect(isPersistableCourseUrl('chaoxing','https://mooc1-2.chaoxing.com/lesson#lesson?signature=synthetic')).toBe(false)
+  expect(chapterIdentityUrl('chaoxing','https://evil.example.test/course?enc=synthetic')).toBeNull()
+ })
+ it.each([
+  '#route?enc=synthetic-context',
+  '#/lesson?oldenc=synthetic-context',
+  '#route?stuenc=synthetic-context',
+  '#route?enc%3Dsynthetic-context',
+  '#route?token=synthetic-context'
+ ])('rejects temporary credentials in fragment routes: %s',hash=>{
+  const raw=`https://mooc1-2.chaoxing.com/lesson${hash}`
+  expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',raw)).toBe('https://mooc1-2.chaoxing.com/lesson')
  })
 })
 

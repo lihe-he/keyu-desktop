@@ -6,7 +6,7 @@ import type { PageProbe, ProbeOperation } from './types'
 import { recipes } from './recipes'
 import { probeDocument } from './probe'
 import { summarizePage, videoCount } from './page-check'
-import { fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
+import { chapterIdentityUrl, fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
 import { ManualPlaybackRequired } from '../core/playback'
 const targetSchema=z.object({selector:z.string().max(120),text:z.string().max(180),index:z.number().int().min(0).max(1000),frameUrl:z.string().max(8192)})
 const item=z.object({title:z.string().min(1).max(180),url:z.string().max(8192),completion:z.enum(['complete','incomplete','unknown']),locked:z.boolean(),kind:z.enum(['video','manual','unknown']),target:targetSchema.optional()})
@@ -100,14 +100,15 @@ export class PlatformAdapter {
     const marker=active.activeTarget
     const item=marker&&active.chapters.find(c=>c.target?.selector===marker.selector&&c.target.index===marker.index&&c.target.frameUrl===marker.frameUrl&&c.target.text===marker.text)
     if(!item||item.locked||item.kind==='manual')throw new Error('无法确认当前章节可以播放，请先在平台原页核对。')
-   }else if(chapter.url!==contents.getURL())throw new Error('无法确认当前章节，请先在平台原页核对。')
+   }else if(chapterIdentityUrl(this.platform,contents.getURL())!==chapter.url)throw new Error('无法确认当前章节，请先在平台原页核对。')
    return observation
   })
  }
  async openChapter(contents: WebContents, chapter: Chapter): Promise<void> {
-  const frame=this.frameSet(contents).allowed.slice(0,frameLimit).find(f=>f.url===chapter.target?.frameUrl)
-  if(!frame)throw new Error('章节所在页面已变化，请重新读取。')
-  await this.execute(contents,frame,'click',chapter.target,chapter.target?.frameUrl)
+  const frames=this.frameSet(contents).allowed.slice(0,frameLimit).filter(f=>chapterIdentityUrl(this.platform,f.url)===chapter.target?.frameUrl)
+  if(frames.length!==1)throw new Error('章节所在页面已变化，请重新读取。')
+  const frame=frames[0],target=chapter.target?{...chapter.target,frameUrl:frame.url}:undefined
+  await this.execute(contents,frame,'click',target,frame.url)
  }
  async pause(contents:WebContents,requiredFrame?:WebFrameMain):Promise<void>{
   const {allowed}=this.frameSet(contents),frames=allowed.slice(0,frameLimit)
@@ -140,7 +141,13 @@ export class PlatformAdapter {
   for(let attempt=0;attempt<3;attempt++){
    const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
    const output=new Map<string,Chapter>()
-   for(const p of probes)for(const c of p.chapters)if(isPersistableCourseUrl(this.platform,c.url)&&(!c.target||isPersistableCourseUrl(this.platform,c.target.frameUrl))){const id=fingerprint(JSON.stringify([course.id,c.title,c.url,c.target?.selector??'',c.target?.index??null,c.target?.frameUrl??'']));if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url:c.url,kind:c.kind,locked:c.locked,completion:c.completion,target:c.target})}
+   for(const p of probes)for(const c of p.chapters){
+     const url=chapterIdentityUrl(this.platform,c.url),frameUrl=c.target?chapterIdentityUrl(this.platform,c.target.frameUrl):null
+     if(!url||(c.target&&!frameUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
+     const target=c.target?{...c.target,frameUrl:frameUrl!}:undefined
+     const id=fingerprint(JSON.stringify([course.id,c.title,url,target?.selector??'',target?.index??null,target?.frameUrl??'']))
+     if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url,kind:c.kind,locked:c.locked,completion:c.completion,target})
+    }
    if(output.size)return [...output.values()]
    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400))
   }
@@ -160,7 +167,8 @@ export class PlatformAdapter {
    if(!chapter.target)return true
    if(!p.activeTarget)return task.chapters.filter(c=>(c.target?.text??c.title)===expected).length===1
    const target=p.activeTarget
-   return target.selector===chapter.target.selector&&target.index===chapter.target.index&&target.text===expected&&(target.frameUrl===chapter.target.frameUrl||(chapter.url!==chapter.target.frameUrl&&(target.frameUrl===chapter.url||target.frameUrl===contents.getURL())))
+   const frameUrl=chapterIdentityUrl(this.platform,target.frameUrl)
+   return target.selector===chapter.target.selector&&target.index===chapter.target.index&&target.text===expected&&(frameUrl===chapter.target.frameUrl||(chapter.url!==chapter.target.frameUrl&&(frameUrl===chapter.url||frameUrl===chapterIdentityUrl(this.platform,contents.getURL()))))
   }
   if(active.length>1&&!issue)issue='页面存在多个当前章节标记，无法可靠确认所选章节。'
   if(active.some(p=>!matchesChapter(p))&&!issue)issue='当前播放器对应的章节发生变化，请重新读取章节，未自动推进任务。'
