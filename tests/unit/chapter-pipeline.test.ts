@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context"}
+import { EventEmitter } from 'node:events'
+import type { WebContents, WebFrameMain } from 'electron'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { PlatformAdapter } from '../../src/main/adapters/adapter'
+import { probeDocument } from '../../src/main/adapters/probe'
+import { recipes } from '../../src/main/adapters/recipes'
+import { makeCourse } from './helpers'
+
+const course = makeCourse()
+
+beforeEach(() => {
+ document.body.innerHTML = `
+  <ul id="chapter-tree">
+   <li id="cur301" data-knowledgeid="301">
+    <a href="https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&amp;knowledgeid=301&amp;stuenc=synthetic-link"><span class="chapter_title">视频 第一节</span></a>
+   </li>
+   <li><div class="posCatalog_select" id="cur302"><span class="posCatalog_name" title="视频 第二节">视频 第二节</span></div></li>
+   <li id="cur303" data-knowledgeid="303"><a href="https://example.org/knowledge/cards?knowledgeid=303">视频 外站章节</a></li>
+  </ul>`
+ vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({x:0,y:0,width:200,height:80,top:0,left:0,right:200,bottom:80,toJSON:()=>({})})
+})
+
+afterEach(() => vi.restoreAllMocks())
+
+it('keeps DOM candidates, normalized chapters, and page-check counts consistent', async () => {
+ const rawProbe = await probeDocument(recipes.chaoxing)
+ expect(rawProbe.chapters).toHaveLength(3)
+ expect(rawProbe.chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节', '视频 外站章节'])
+ expect(rawProbe.chapters[0].url).toContain('stuenc=synthetic-link')
+ expect(rawProbe.chapters[1].url).toContain('enc=synthetic-context')
+
+ const frame = {
+  url: location.href,
+  detached: false,
+  framesInSubtree: [] as WebFrameMain[],
+ } as unknown as WebFrameMain & { framesInSubtree: WebFrameMain[] }
+ frame.framesInSubtree = [frame]
+ const contents = Object.assign(new EventEmitter(), {
+  mainFrame: frame,
+  isDestroyed: () => false,
+  isLoading: () => false,
+  executeJavaScriptInIsolatedWorld: vi.fn(async () => probeDocument(recipes.chaoxing)),
+ }) as unknown as WebContents
+ const adapter = new PlatformAdapter('chaoxing')
+
+ const pageCheck = await adapter.checkPage(contents)
+ const chapters = await adapter.chapters(contents, course)
+
+ expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,finding:null})
+ expect(chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节'])
+ expect(chapters[0].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
+ expect(chapters[1].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101')
+ expect(JSON.stringify(chapters)).not.toMatch(/synthetic-context|synthetic-link|stuenc|enc=/)
+ expect(JSON.stringify(pageCheck)).not.toMatch(/synthetic-context|synthetic-link|example\.org/)
+ expect(pageCheck.frames).toEqual({eligible:1,ignored:0})
+})
