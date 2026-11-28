@@ -5,6 +5,6 @@ export interface Repository {
  tasks(): Task[]; saveTask(task: Task): void;
  settings(): Settings; saveSettings(settings: Settings): void;
  notices(): Notice[]; saveNotice(notice: Notice): void; readNotices(): void;
- addInterval(interval: StudyInterval): void; intervals(from: number): StudyInterval[];
+ addInterval(interval: StudyInterval): void; intervals(from: number): StudyInterval[]; pruneIntervalsBefore(cutoff: number): void;
  log(event: string, data?: Record<string, unknown>): void; logs(): unknown[]; clearHistory(): void; close(): void;
 }

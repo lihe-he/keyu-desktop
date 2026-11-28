@@ -30,6 +30,7 @@ app.setAppUserModelId('cn.campuscourse.desktop')
 if(!fixtureMode&&!app.requestSingleInstanceLock()){app.quit()}else{void app.whenReady().then(boot).catch(error=>{dialog.showErrorBox('网课助手无法启动','未修改或清空你的数据。请保留数据目录并联系开发者。\n'+redact(String(error)));app.exit(1)})}
 async function boot():Promise<void>{
  const store=new Store(join(app.getPath('userData'),'campus.sqlite3'))
+ let intervalsPrunedThrough=localDayStart(Date.now());store.pruneIntervalsBefore(intervalsPrunedThrough)
  const ai=new AiAssistant(join(app.getPath('userData'),'ai-provider.json'),{
   isEncryptionAvailable:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),
   encryptString:value=>safeStorage.encryptString(value),decryptString:value=>safeStorage.decryptString(value)
@@ -48,7 +49,7 @@ async function boot():Promise<void>{
    workingSetKiB:metrics.reduce((sum,p)=>sum+p.memory.workingSetSize,0)}
  },broadcast)
  function snapshot():Snapshot{
-  const now=Date.now(),today=localDayStart(now),tasks=store.tasks();return {sequence:++snapshotSequence,accounts:store.accounts(),courses:store.courses(),tasks,notices:store.notices(),settings:store.settings(),platforms,views:runtime?.info()??[],stats:{...aggregateIntervals(store.intervals(today),today,now),todayFinished:tasks.filter(t=>t.status==='finished'&&t.updatedAt>=today).length},version:app.getVersion(),fixtureMode,lifecycle,stability:stability.status()}
+  const now=Date.now(),today=localDayStart(now);if(today!==intervalsPrunedThrough){store.pruneIntervalsBefore(today);intervalsPrunedThrough=today}const tasks=store.tasks();return {sequence:++snapshotSequence,accounts:store.accounts(),courses:store.courses(),tasks,notices:store.notices(),settings:store.settings(),platforms,views:runtime?.info()??[],stats:{...aggregateIntervals(store.intervals(today),today,now),todayFinished:tasks.filter(t=>t.status==='finished'&&t.updatedAt>=today).length},version:app.getVersion(),fixtureMode,lifecycle,stability:stability.status()}
  }
  function broadcast():void{if(flushTimer||quitting)return;flushTimer=setTimeout(()=>{flushTimer=null;if(!window.isDestroyed()){const s=store.settings();runtime?.setAudio(s.muteAll,s.audiblePlatform);window.webContents.send('campus:snapshot-update',snapshot())}},100)}
  function notify(n:Notice):void{if(Notification.isSupported()){const notification=new Notification({title:n.title,body:n.body,silent:true});notification.on('click',()=>{window.show();window.focus()});notification.show()}broadcast()}

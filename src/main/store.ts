@@ -60,6 +60,7 @@ export class Store implements Repository {
  readNotices(): void { this.db.transaction(()=>{for(const n of this.notices())this.saveNotice({...n,read:true})})() }
  addInterval(i: StudyInterval): void { if(i.end>i.start)this.db.prepare('INSERT INTO intervals(task_id,platform,start,end) VALUES(?,?,?,?)').run(i.taskId,i.platform,i.start,i.end) }
  intervals(from: number): StudyInterval[] { return this.db.prepare('SELECT task_id as taskId,platform,start,end FROM intervals WHERE end>? ORDER BY start').all(from) as StudyInterval[] }
+ pruneIntervalsBefore(cutoff: number): void { if(Number.isFinite(cutoff))this.db.prepare('DELETE FROM intervals WHERE end<=?').run(cutoff) }
  log(event: string, data: Record<string,unknown>={}): void {
   // Callers pass identifiers and enumerated event codes only, never page text or credentials.
   this.db.prepare('INSERT INTO logs(created_at,event,payload) VALUES(?,?,?)').run(Date.now(),event,JSON.stringify(data))

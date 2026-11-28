@@ -1,5 +1,5 @@
-import { it,expect,beforeAll } from 'vitest'
-import { mkdtempSync,mkdirSync,readFileSync,writeFileSync } from 'node:fs'
+import { it,expect,beforeAll,afterAll } from 'vitest'
+import { mkdtempSync,mkdirSync,readFileSync,writeFileSync,rmSync,rmdirSync,existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
@@ -7,8 +7,10 @@ import ts from 'typescript'
 
 const require=createRequire(import.meta.url)
 let result:any
+let testDirectory:string|undefined
+let testBaseCreated=false
 beforeAll(()=>{
- const base=join(process.cwd(),'.test-data');mkdirSync(base,{recursive:true});const dir=mkdtempSync(join(base,'store-'));mkdirSync(join(dir,'main','core'),{recursive:true});mkdirSync(join(dir,'shared'))
+ const base=join(process.cwd(),'.test-data');testBaseCreated=!existsSync(base);mkdirSync(base,{recursive:true});const dir=testDirectory=mkdtempSync(join(base,'store-'));mkdirSync(join(dir,'main','core'),{recursive:true});mkdirSync(join(dir,'shared'))
  for(const [src,dest] of [['src/main/store.ts','main/store.cjs'],['src/main/core/security.ts','main/core/security.js'],['src/shared/contracts.ts','shared/contracts.js'],['src/shared/platforms.ts','shared/platforms.js']])writeFileSync(join(dir,dest),ts.transpileModule(readFileSync(src,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText)
  writeFileSync(join(dir,'run.cjs'),String.raw`
 const {Store}=require('./main/store.cjs')
@@ -22,9 +24,10 @@ const c={id:'c',accountId:'a',platform:'chaoxing',title:'课程',url:'https://i.
 store.saveCourses([c])
 const t={id:'t',accountId:'a',platform:'chaoxing',courseId:'c',status:'finished',position:1,createdAt:1}
 store.saveTask(t);store.addInterval({taskId:'t',platform:'chaoxing',start:1,end:5});store.saveSettings({...store.settings(),muteAll:true});store.saveNotice({id:'n',createdAt:2,read:false,body:'test',title:'test',level:'info'});store.readNotices()
+store.addInterval({taskId:'t',platform:'chaoxing',start:100,end:999});store.addInterval({taskId:'t',platform:'chaoxing',start:900,end:1000});store.addInterval({taskId:'t',platform:'chaoxing',start:999,end:1001});store.addInterval({taskId:'t',platform:'chaoxing',start:1000,end:1002});store.pruneIntervalsBefore(1000);store.addInterval({taskId:'t',platform:'chaoxing',start:1002,end:1003});store.pruneIntervalsBefore(Infinity)
 let fk=false;try{store.saveCourses([{...c,id:'bad',accountId:'missing'}])}catch{fk=true}
 store.close();store=new Store(file)
-const out={reopen:{accounts:store.accounts().length,courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(0).length,mute:store.settings().muteAll,read:store.notices()[0].read},fk}
+const out={reopen:{accounts:store.accounts().length,courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(1000).length,mute:store.settings().muteAll,read:store.notices()[0].read},pruned:store.intervals(0).map(i=>[i.start,i.end]),fk}
 store.removeAccount('a');out.cascade={accounts:store.accounts().map(a=>a.id),courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(0).length}
 store.saveTask({...t,id:'hold',accountId:'b',status:'paused'});store.saveTask({...t,id:'done',accountId:'b'});store.clearHistory();out.clear={tasks:store.tasks().map(t=>t.id),notices:store.notices().length,accounts:store.accounts().length};store.close()
 const legacyFile=path.join(__dirname,'legacy.sqlite3')
@@ -45,8 +48,10 @@ console.log(JSON.stringify(out))
 `)
  const child=spawnSync(require('electron'),[join(dir,'run.cjs')],{env:{...process.env,ELECTRON_RUN_AS_NODE:'1'},encoding:'utf8',timeout:12000});if(child.status!==0)throw new Error(child.stderr||String(child.error));result=JSON.parse(child.stdout.trim())
 })
+afterAll(()=>{if(testDirectory)rmSync(testDirectory,{recursive:true,force:true});if(testBaseCreated)try{rmdirSync(join(process.cwd(),'.test-data'))}catch{}})
 it('migrates the SQLite schema to v1',()=>expect(result.version).toBe(1))
-it('reopens persisted accounts courses tasks intervals settings and notices',()=>expect(result.reopen).toEqual({accounts:2,courses:1,tasks:1,intervals:1,mute:true,read:true}))
+it('reopens persisted accounts courses tasks intervals settings and notices',()=>expect(result.reopen).toEqual({accounts:2,courses:1,tasks:1,intervals:3,mute:true,read:true}))
+it('prunes ended intervals while preserving midnight-crossing, today, and invalid-cutoff intervals',()=>expect(result.pruned).toEqual([[999,1001],[1000,1002],[1002,1003]]))
 it('enforces account foreign keys',()=>expect(result.fk).toBe(true))
 it('deleting one account cascades only its own records',()=>expect(result.cascade).toEqual({accounts:['b'],courses:0,tasks:0,intervals:0}))
 it('clearing history preserves unfinished tasks and accounts',()=>expect(result.clear).toEqual({tasks:['hold'],notices:0,accounts:1}))
