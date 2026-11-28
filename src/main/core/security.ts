@@ -25,27 +25,66 @@ export function trustedSender(senderId: number, expectedId: number, isMainFrame:
 export const partitionFor = (platform: PlatformId, accountId: string): string => 'persist:campus-' + platform + '-' + fingerprint(accountId)
 
 function sensitiveCourseKey(platform:PlatformId,key:string):boolean {
- return /token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i.test(key)||(platform==='chaoxing'&&/^(?:enc|oldenc|stuenc)$/i.test(key))
+ const sensitive=(value:string):boolean=>/token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i.test(value)||(platform==='chaoxing'&&/^(?:enc|oldenc|stuenc)(?:=|$)/i.test(value))
+ let value=key
+ for(let depth=0;depth<4;depth++){
+  if(sensitive(value))return true
+  try{const decoded=decodeURIComponent(value.replace(/\+/g,' '));if(decoded===value)return false;value=decoded}catch{return false}
+ }
+ return sensitive(value)
+}
+
+function decodeParameterKey(key:string):string|null {
+ let value=key.replace(/\+/g,' ')
+ for(let depth=0;depth<5;depth++){
+  try{const decoded=decodeURIComponent(value);if(decoded===value)return value;value=decoded}catch{return null}
+ }
+ return null
+}
+
+function hasMalformedQueryKey(search:string):boolean {
+ const value=search.startsWith('?')?search.slice(1):search
+ return value!==''&&value.split('&').some(parameter=>{
+  const separator=parameter.indexOf('='),key=separator<0?parameter:parameter.slice(0,separator)
+  return decodeParameterKey(key)===null
+ })
+}
+
+function hasEncodedParameterDelimiter(value:string):boolean {
+ let current=value
+ for(let depth=0;depth<4;depth++){
+  if(/[=&?]/.test(current)||/%(?:25)*(?:26|3d|3f)/i.test(current))return true
+  try{const decoded=decodeURIComponent(current);if(decoded===current)return false;current=decoded}catch{return false}
+ }
+ return /[=&?]/.test(current)||/%(?:25)*(?:26|3d|3f)/i.test(current)
 }
 
 function hashParameterKeys(hash:string):(string|null)[] {
- const value=hash.startsWith('#')?hash.slice(1):hash,queryIndex=value.indexOf('?')
- return (queryIndex<0?value:value.slice(queryIndex+1)).split('&').map(parameter=>{
-  const separator=parameter.search(/=|%3d/i),key=separator<0?parameter:parameter.slice(0,separator)
-  try{return decodeURIComponent(key)}catch{return null}
- })
+ let value=hash.startsWith('#')?hash.slice(1):hash
+ const keys:(string|null)[]=[]
+ for(let depth=0;depth<4;depth++){
+  const queryIndex=value.indexOf('?'),parameters=queryIndex<0?value:value.slice(queryIndex+1)
+  if(queryIndex>=0||/[=&]/.test(parameters))for(const parameter of parameters.split('&')){
+   const separator=parameter.search(/=|%3d/i),key=separator<0?parameter:parameter.slice(0,separator)
+   keys.push(decodeParameterKey(key))
+  }
+  try{const decoded=decodeURIComponent(value);if(decoded===value)break;value=decoded}catch{break}
+ }
+ if(/%(?:25)*(?:26|3d|3f)/i.test(value))keys.push(null)
+ return keys.length?keys:hasEncodedParameterDelimiter(hash)?[null]:[]
 }
 
 // Signed login routes are intentionally not persisted as course addresses.
 export function isPersistableCourseUrl(platform:PlatformId,raw:string):boolean {
  if(!isAllowedUrl(platform,raw))return false
  const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
- return ![...url.searchParams.keys()].some(key=>sensitiveCourseKey(platform,key))&&!hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key))&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
+ return !hasMalformedQueryKey(url.search)&&![...url.searchParams.keys()].some(key=>sensitiveCourseKey(platform,key))&&!hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key))&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
 }
 
 export function chapterIdentityUrl(platform:PlatformId,raw:string):string|null {
  if(!isAllowedUrl(platform,raw)||/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw))return null
  const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
+ if(hasMalformedQueryKey(url.search))return null
  for(const key of [...url.searchParams.keys()])if(sensitiveCourseKey(platform,key))url.searchParams.delete(key)
  if(hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key)))url.hash=''
  return url.href

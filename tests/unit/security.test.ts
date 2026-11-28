@@ -37,7 +37,7 @@ describe('IPC trust boundary',()=>{
 })
 
 describe('credential-bearing course addresses never reach storage',()=>{
- it.each(['access_token=secret','ticket=secret','authorization=secret','signature=secret','sessionId=secret','ckenc=secret','space_token=secret','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])('rejects %s',query=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?'+query)).toBe(false))
+ it.each(['access_token=secret','ticket=secret','authorization=secret','signature=secret','sessionId=secret','ckenc=secret','space_token=secret','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context','enc%ZZ=synthetic-context'])('rejects %s',query=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?'+query)).toBe(false))
  it('allows ordinary course identifiers',()=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?courseId=123&chapterId=456')).toBe(true))
  it.each(['token=secret','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])('rejects credential fragments containing %s',fragment=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course#'+fragment)).toBe(false))
  it('limits Chaoxing-specific context filtering to Chaoxing and matches exact hash parameters',()=>{
@@ -54,6 +54,22 @@ describe('credential-bearing course addresses never reach storage',()=>{
   expect(isPersistableCourseUrl('chaoxing','https://mooc1-2.chaoxing.com/lesson#lesson?signature=synthetic')).toBe(false)
   expect(chapterIdentityUrl('chaoxing','https://evil.example.test/course?enc=synthetic')).toBeNull()
  })
+ it('removes an encoded equals credential key and rejects malformed query keys',()=>{
+  const encoded='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%3Dsynthetic-context&knowledgeid=301'
+  const doubleEncoded='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%253Dsynthetic-context&knowledgeid=301'
+  const malformed='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%ZZ=synthetic-context'
+  const malformedEncoded='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%25ZZ=synthetic-context'
+  const fourLayer='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%2525253Dsynthetic-context&knowledgeid=301'
+  expect(isPersistableCourseUrl('chaoxing',encoded)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',encoded)).toBe('https://mooc1-2.chaoxing.com/lesson?courseid=101&knowledgeid=301')
+  expect(isPersistableCourseUrl('chaoxing',doubleEncoded)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',doubleEncoded)).toBe('https://mooc1-2.chaoxing.com/lesson?courseid=101&knowledgeid=301')
+  expect(chapterIdentityUrl('chaoxing',malformed)).toBeNull()
+  expect(isPersistableCourseUrl('chaoxing',malformedEncoded)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',malformedEncoded)).toBeNull()
+  expect(isPersistableCourseUrl('chaoxing',fourLayer)).toBe(false)
+  expect(chapterIdentityUrl('chaoxing',fourLayer)).toBe('https://mooc1-2.chaoxing.com/lesson?courseid=101&knowledgeid=301')
+ })
  it.each([
   '#route?enc=synthetic-context',
   '#/lesson?oldenc=synthetic-context',
@@ -61,7 +77,11 @@ describe('credential-bearing course addresses never reach storage',()=>{
   '#route?enc%3Dsynthetic-context',
   '#route?token=synthetic-context',
   '#route?%65nc%3Dsynthetic-context',
-  '#route?%65nc%ZZ=synthetic-context'
+  '#route?enc%253Dsynthetic-context',
+  '#route?%65nc%ZZ=synthetic-context',
+  '#route?enc%25ZZ=synthetic-context',
+  '#route%3Fenc%3Dsynthetic-context',
+  '#route%253Fenc%253Dsynthetic-context'
  ])('rejects temporary credentials in fragment routes: %s',hash=>{
   const raw=`https://mooc1-2.chaoxing.com/lesson${hash}`
   expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
@@ -71,6 +91,11 @@ describe('credential-bearing course addresses never reach storage',()=>{
   const raw='https://mooc1-2.chaoxing.com/lesson#route?tab=video&enc=synthetic-context'
   expect(isPersistableCourseUrl('chaoxing',raw)).toBe(false)
   expect(chapterIdentityUrl('chaoxing',raw)).toBe('https://mooc1-2.chaoxing.com/lesson')
+ })
+ it('preserves malformed ordinary fragments that are not parameter strings',()=>{
+  const raw='https://mooc1-2.chaoxing.com/lesson#lesson%ZZ'
+  expect(isPersistableCourseUrl('chaoxing',raw)).toBe(true)
+  expect(chapterIdentityUrl('chaoxing',raw)).toBe(raw)
  })
 })
 
