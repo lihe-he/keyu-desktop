@@ -39,60 +39,101 @@ function Assert-NoReparsePoint {
     }
 }
 
-function Remove-GeneratedPath {
-    param(
-        [Parameter(Mandatory = $true)][string]$CandidatePath,
-        [Parameter(Mandatory = $true)][string]$ProjectRoot
-    )
+function Assert-NoReparsePointInTree {
+    param([Parameter(Mandatory = $true)][string]$CandidatePath)
 
-    if (-not (Test-Path -LiteralPath $CandidatePath)) {
+    Assert-NoReparsePoint $CandidatePath
+    $item = Get-Item -LiteralPath $CandidatePath -Force -ErrorAction Stop
+    if (-not $item.PSIsContainer) {
         return
     }
-    $resolved = Resolve-FullPath $CandidatePath
-    Assert-WithinProject $resolved $ProjectRoot
-    Assert-NoReparsePoint $resolved
-    if ($PSCmdlet.ShouldProcess($resolved, "删除可重建产物")) {
-        Remove-Item -LiteralPath $resolved -Recurse -Force
-        Write-Output "已删除：$resolved"
+
+    $pending = [System.Collections.Generic.Stack[string]]::new()
+    $pending.Push($CandidatePath)
+    while ($pending.Count -gt 0) {
+        $directory = $pending.Pop()
+        foreach ($childPath in [System.IO.Directory]::EnumerateFileSystemEntries($directory)) {
+            $attributes = [System.IO.File]::GetAttributes($childPath)
+            if (($attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "拒绝清理重解析点：$childPath"
+            }
+            if (($attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
+                $pending.Push($childPath)
+            }
+        }
     }
 }
 
 $projectRoot = Resolve-FullPath (Join-Path -Path $PSScriptRoot -ChildPath '..')
-$generatedDirectories = @(".test-data", "out", "test-results", "playwright-report")
-foreach ($directoryName in $generatedDirectories) {
-    Remove-GeneratedPath (Join-Path -Path $projectRoot -ChildPath $directoryName) $projectRoot
+$releaseRoot = Join-Path -Path $projectRoot -ChildPath 'release'
+$releaseExists = Test-Path -LiteralPath $releaseRoot
+$resolvedReleaseRoot = $null
+$keepRoot = $null
+
+if ($releaseExists) {
+    $resolvedReleaseRoot = Resolve-FullPath $releaseRoot
+    Assert-WithinProject $resolvedReleaseRoot $projectRoot
+    Assert-NoReparsePoint $resolvedReleaseRoot
 }
 
-$releaseRoot = Join-Path -Path $projectRoot -ChildPath 'release'
-if (Test-Path -LiteralPath $releaseRoot) {
-    $keepRoot = $null
-    if ($KeepCandidate) {
-        if ([System.IO.Path]::IsPathRooted($KeepCandidate)) {
-            throw '保留候选必须使用相对于项目根目录的路径。'
-        }
-        $keepRoot = Resolve-FullPath (Join-Path -Path $projectRoot -ChildPath $KeepCandidate)
-        Assert-WithinProject $keepRoot $projectRoot
-        $releasePrefix = (Resolve-FullPath $releaseRoot).TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
-        if (-not $keepRoot.StartsWith($releasePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-            throw "保留候选必须位于项目 release 目录内。"
-        }
-        if (-not (Test-Path -LiteralPath $keepRoot -PathType Container)) {
-            throw "保留候选目录不存在：$keepRoot"
-        }
-        Assert-NoReparsePoint $keepRoot
+if ($KeepCandidate) {
+    if ([System.IO.Path]::IsPathRooted($KeepCandidate)) {
+        throw '保留候选必须使用相对于项目根目录的路径。'
+    }
+    if (-not $releaseExists) {
+        throw 'release 目录不存在，无法保留候选。'
     }
 
-    Assert-NoReparsePoint $releaseRoot
-    foreach ($entry in @(Get-ChildItem -LiteralPath $releaseRoot -Force)) {
+    $keepRoot = Resolve-FullPath (Join-Path -Path $projectRoot -ChildPath $KeepCandidate)
+    Assert-WithinProject $keepRoot $projectRoot
+    $releasePrefix = $resolvedReleaseRoot.TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
+    if (-not $keepRoot.StartsWith($releasePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        throw "保留候选必须位于项目 release 目录内。"
+    }
+    if (-not (Test-Path -LiteralPath $keepRoot -PathType Container)) {
+        throw "保留候选目录不存在：$keepRoot"
+    }
+    Assert-NoReparsePoint $keepRoot
+}
+
+$deletionPaths = [System.Collections.Generic.List[string]]::new()
+$generatedDirectories = @(".test-data", "out", "test-results", "playwright-report")
+foreach ($directoryName in $generatedDirectories) {
+    $path = Join-Path -Path $projectRoot -ChildPath $directoryName
+    if (Test-Path -LiteralPath $path) {
+        $resolved = Resolve-FullPath $path
+        Assert-WithinProject $resolved $projectRoot
+        Assert-NoReparsePointInTree $resolved
+        $deletionPaths.Add($resolved)
+    }
+}
+
+if ($releaseExists) {
+    foreach ($entry in @(Get-ChildItem -LiteralPath $resolvedReleaseRoot -Force)) {
         $entryPath = Resolve-FullPath $entry.FullName
         if ($keepRoot -and ($entryPath -eq $keepRoot -or $keepRoot.StartsWith($entryPath.TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase))) {
             Write-Output "保留：$entryPath"
             continue
         }
-        Remove-GeneratedPath $entryPath $projectRoot
+        Assert-WithinProject $entryPath $projectRoot
+        Assert-NoReparsePointInTree $entryPath
+        $deletionPaths.Add($entryPath)
     }
+}
 
-    if (-not (Get-ChildItem -LiteralPath $releaseRoot -Force -ErrorAction SilentlyContinue)) {
-        Remove-GeneratedPath $releaseRoot $projectRoot
+foreach ($path in $deletionPaths) {
+    if ($PSCmdlet.ShouldProcess($path, "删除可重建产物")) {
+        Remove-Item -LiteralPath $path -Recurse -Force
+        Write-Output "已删除：$path"
+    }
+}
+
+if ((Test-Path -LiteralPath $releaseRoot -PathType Container) -and -not (Get-ChildItem -LiteralPath $releaseRoot -Force -ErrorAction SilentlyContinue)) {
+    $resolved = Resolve-FullPath $releaseRoot
+    Assert-WithinProject $resolved $projectRoot
+    Assert-NoReparsePointInTree $resolved
+    if ($PSCmdlet.ShouldProcess($resolved, "删除空的产物目录")) {
+        Remove-Item -LiteralPath $resolved -Force
+        Write-Output "已删除：$resolved"
     }
 }
