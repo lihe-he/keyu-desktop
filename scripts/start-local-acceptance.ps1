@@ -13,7 +13,7 @@ function Assert-CandidateFile([string]$Path, [string]$ExpectedHash) {
 }
 
 $root = (Get-Item -LiteralPath $PSScriptRoot).Parent.FullName
-$report = Get-Content -LiteralPath (Join-Path $root 'reports\stability-candidate.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$report = Get-Content -LiteralPath (Join-Path $root 'reports\manual-acceptance-candidate.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if ($report.candidateKind -cne 'development-candidate' -or $report.checks.packagedIsolatedLaunch -ne $true -or
     $report.version -cnotmatch '\A\d+\.\d+\.\d+\z' -or $report.candidate -cnotmatch '\A[a-z0-9][a-z0-9-]*\z') {
     throw 'No verified portable development candidate was selected.'

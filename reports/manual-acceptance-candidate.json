@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "version": "0.1.6",
+  "candidate": "chapter-safety-20261128-r3",
+  "candidateKind": "development-candidate",
+  "checkedAt": "2026-11-28T11:20:13+08:00",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-safety-20261128-r3/win-unpacked",
+  "installerPath": "release/candidate-0.1.6-chapter-safety-20261128-r3/CampusCourseDesktop-Setup-0.1.6-x64.exe",
+  "portableExecutableSha256": "9933213f443a579f75ca16a789e5bf23e22e229f45dd7b97c6e6c683b87765eb",
+  "appAsarSha256": "b25e420b65def26b3719d064a87d9b2577d1bd0c6cb42e9a3794d234a74adeeb",
+  "installerSha256": "ff911a47e95aedbf6f7005850ef87e85cd5e0c9f83e965079b39cee1429353d9",
+  "checks": {
+    "typecheck": "passed",
+    "build": "passed",
+    "unitPassed": 340,
+    "desktopPassed": 18,
+    "releaseScriptOfflinePassed": 55,
+    "packagedIsolatedLaunch": true,
+    "publicUnauthenticatedEntries": [
+      { "platform": "chaoxing", "loginProbe": "logged-out" },
+      { "platform": "icourse", "loginProbe": "unknown" },
+      { "platform": "zhihuishu", "loginProbe": "logged-out" }
+    ],
+    "releaseIdentityVerified": true,
+    "installerSha256Verified": true
+  },
+  "awaiting": {
+    "authenticatedCoursesAndAccountIsolationAndRecovery": "pending",
+    "realCourseTwoHourRun": "pending",
+    "developerHostInstaller": "not run",
+    "cleanWindows10And11": "pending",
+    "githubRelease": "not published"
+  },
+  "note": "Automated and packaged checks do not establish authenticated course compatibility; this candidate exists for isolated local manual acceptance."
+}

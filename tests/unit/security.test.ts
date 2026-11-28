@@ -20,7 +20,11 @@ describe('strict navigation policy',()=>{
  it('rejects another platform in an existing session',()=>expect(isAllowedUrl('icourse','https://i.chaoxing.com')).toBe(false))
  it('sessions differ by both account and platform',()=>{expect(partitionFor('chaoxing','a')).not.toBe(partitionFor('chaoxing','b'));expect(partitionFor('chaoxing','a')).not.toBe(partitionFor('icourse','a'));expect(partitionFor('chaoxing','a')).toMatch(/^persist:/)})
  it('never shows query tokens or path account IDs in its URL label',()=>expect(safeUrl('https://i.chaoxing.com/users/123?token=secret#value')).toBe('https://i.chaoxing.com/[path-redacted]'))
- it('redacts credential values from errors',()=>{const text=redact('token=abc password=123 https://site.example/?ticket=secret');expect(text).not.toContain('abc');expect(text).not.toContain('123');expect(text).not.toContain('secret')})
+ it('redacts credential values from errors without matching words that contain a parameter name',()=>{
+  const text=redact('token=abc password=123 密码=测试 https://site.example/?ticket=secret')
+  expect(text).not.toContain('abc');expect(text).not.toContain('123');expect(text).not.toContain('测试');expect(text).not.toContain('secret')
+  expect(redact('silence=public')).toBe('silence=public')
+ })
 })
 describe('IPC trust boundary',()=>{
  const file='file:///D:/app/index.html'
@@ -33,9 +37,13 @@ describe('IPC trust boundary',()=>{
 })
 
 describe('credential-bearing course addresses never reach storage',()=>{
- it.each(['access_token=secret','ticket=secret','authorization=secret','signature=secret','sessionId=secret','ckenc=secret','space_token=secret'])('rejects %s',query=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?'+query)).toBe(false))
+ it.each(['access_token=secret','ticket=secret','authorization=secret','signature=secret','sessionId=secret','ckenc=secret','space_token=secret','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])('rejects %s',query=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?'+query)).toBe(false))
  it('allows ordinary course identifiers',()=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course?courseId=123&chapterId=456')).toBe(true))
- it('rejects credential fragments',()=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course#token=secret')).toBe(false))
+ it.each(['token=secret','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])('rejects credential fragments containing %s',fragment=>expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course#'+fragment)).toBe(false))
+ it('limits Chaoxing-specific context filtering to Chaoxing and matches exact hash parameters',()=>{
+  expect(isPersistableCourseUrl('icourse','https://www.icourse163.org/learn/COURSE-101?enc=public-course-id')).toBe(true)
+  expect(isPersistableCourseUrl('chaoxing','https://i.chaoxing.com/course#silence=public')).toBe(true)
+ })
 })
 
 describe('v24 directory course identity',()=>{
@@ -50,5 +58,7 @@ describe('v24 directory course identity',()=>{
   expect(courseIdentityUrl('icourse',base+'&ckenc=synthetic')).toBeNull()
   expect(courseIdentityUrl('chaoxing',base.replace('opencoursenewfy','other')+'&ckenc=synthetic')).toBeNull()
  })
- it('redacts signatures from error messages',()=>expect(redact('ckenc=synthetic-signature')).not.toContain('synthetic-signature'))
+ it('redacts signatures and course context from error messages',()=>{
+  for(const value of ['ckenc=synthetic-signature','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])expect(redact(value)).not.toContain('synthetic-')
+ })
 })

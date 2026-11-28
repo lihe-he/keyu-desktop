@@ -6,6 +6,11 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  if(expectedUrl!==undefined&&location.href!==expectedUrl)throw new Error('播放器页面已变化，请重新核对。')
  const visible=(el: Element): boolean => { const box=el.getBoundingClientRect();const style=getComputedStyle(el);return box.width>0&&box.height>0&&style.display!=='none'&&style.visibility!=='hidden' }
  const text=(el: Element): string => ((el as HTMLElement).innerText||el.textContent||'').replace(/\s+/g,' ').trim().slice(0,180)
+ const chapterTitle=(el:Element):string => {
+  const owner=el.closest('.posCatalog_select')
+  const nativeName=el.matches('.posCatalog_name')?el:owner?.querySelector(':scope > .posCatalog_name')
+  return (nativeName?.getAttribute('title')||el.getAttribute('title')||text(el)).replace(/\s+/g,' ').trim().slice(0,180)
+ }
  const completion=(el: Element): Completion => {
   const markers=[el,...Array.from(el.querySelectorAll('[title],[aria-label],.status,.state'))].filter(visible)
   const marker=markers.flatMap(e=>[e.getAttribute('title'),e.getAttribute('aria-label'),e!==el&&e.matches('.status,.state')?text(e):'']).filter(Boolean).join(' ')
@@ -36,8 +41,9 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  const absolute=(raw: string|null): string => { if(!raw||/^(javascript:|#)/i.test(raw))return '';try{const u=new URL(raw,location.href);return u.protocol==='https:'?u.href:''}catch{return ''} }
  const chapterControls=()=>{
   const candidates=new Map<Element,{el:Element;selector:string;index:number}>()
+  const groups=new Set(recipe.chapterGroupSelectors.flatMap(selector=>Array.from(document.querySelectorAll(selector))))
   for(const selector of recipe.chapterSelectors){const els=Array.from(document.querySelectorAll(selector)).filter(visible);for(let index=0;index<els.length;index++){
-   const el=els[index],title=text(el);if(title&&title.length<=160&&!candidates.has(el))candidates.set(el,{el,selector,index})
+   const el=els[index],title=chapterTitle(el);if(!groups.has(el)&&title&&title.length<=160&&!candidates.has(el))candidates.set(el,{el,selector,index})
   }}
   const all=[...candidates.values()],parents=new Set<Element>()
   for(const c of all)for(let parent=c.el.parentElement;parent;parent=parent.parentElement)if(candidates.has(parent))parents.add(parent)
@@ -63,7 +69,7 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  if(operation==='click'){
   if(!target||!recipe.chapterSelectors.includes(target.selector))throw new Error('章节定位信息无效。')
   const control=chapterControls().find(c=>c.selector===target.selector&&c.index===target.index)
-  if(!control||text(control.el)!==target.text||locked(control.el,control.context)||/测验|考试|作业|答题/.test(text(control.el)))throw new Error('章节内容或解锁状态已改变，请刷新。')
+  if(!control||chapterTitle(control.el)!==target.text||locked(control.el,control.context)||/测验|考试|作业|答题/.test(chapterTitle(control.el)))throw new Error('章节内容或解锁状态已改变，请刷新。')
   const raw=control.link?.getAttribute('href')||''
   if(raw&&/^(javascript:|data:)/i.test(raw))throw new Error('此章节需要在平台页面手动打开。')
   ;(control.el as HTMLElement).click()
@@ -87,7 +93,7 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  }}
  const controls=chapterControls(),chapters: PageItem[]=[]
  for(const {el,selector,index,link,context} of controls){
-  const title=text(el),url=absolute(link?.getAttribute('href')||'')||location.href
+  const title=chapterTitle(el),url=absolute(link?.getAttribute('href')||'')||location.href
   chapters.push({title,url,completion:completion(context),locked:locked(el,context),kind:/作业|测验|考试|答题/.test(title)?'manual':/视频|播放/.test(title)||el.matches('.video-item,.videoItem')?'video':'unknown',target:{selector,text:title,index,frameUrl:location.href}})
  }
  const video=media.length===1?media[0]:null
@@ -99,13 +105,13 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  if(operation==='play'){
   if(issue)throw new Error(issue)
   if(!video||video.ended||video.error)throw new Error('无法唯一定位可播放的视频，请在平台手动确认。')
-  if(current&&(locked(current.el,current.context)||/作业|测验|考试|答题/.test(text(current.el))))throw new Error('当前章节需要在平台人工处理。')
+  if(current&&(locked(current.el,current.context)||/作业|测验|考试|答题/.test(chapterTitle(current.el))))throw new Error('当前章节需要在平台人工处理。')
   if(expectedUrl!==undefined&&Boolean(target)!==Boolean(current))throw new Error('播放器所对应的章节已变化。')
-  if(target&&(!current||target.frameUrl!==location.href||target.selector!==current.selector||target.index!==current.index||target.text!==text(current.el)))throw new Error('播放器所对应的章节已变化。')
+  if(target&&(!current||target.frameUrl!==location.href||target.selector!==current.selector||target.index!==current.index||target.text!==chapterTitle(current.el)))throw new Error('播放器所对应的章节已变化。')
   try{await video.play()}catch(error){
    if(!(error instanceof DOMException)||error.name!=='NotAllowedError')throw new Error('播放器未能开始播放。')
    manualPlaybackRequired=true
   }
  }
- return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?text(current.el):null,activeTarget:current?{selector:current.selector,text:text(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null,...(manualPlaybackRequired?{manualPlaybackRequired:true as const}:{})}
+ return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?chapterTitle(current.el):null,activeTarget:current?{selector:current.selector,text:chapterTitle(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null,...(manualPlaybackRequired?{manualPlaybackRequired:true as const}:{})}
 }

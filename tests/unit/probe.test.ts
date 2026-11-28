@@ -39,6 +39,31 @@ it('reads the modern Chaoxing knowledge-id chapter tree',async()=>{
  ])
  expect(r.chapters.every(c=>c.target?.frameUrl===location.href)).toBe(true)
 })
+it('excludes catalog groups and reads only native chapter rows in the modern Chaoxing tree',async()=>{
+ document.body.innerHTML=`<div id="content1"><div id="coursetree"><ul>
+  <li><div class="posCatalog_select firstLayer" id="100"><span class="posCatalog_title" title="数据通信">1 数据通信</span></div>
+   <div class="posCatalog_level"><ul>
+    <li><div class="posCatalog_select" id="cur101"><span class="posCatalog_name" title="通信方式"><em class="posCatalog_sbar">1.1</em> 通信方式</span></div></li>
+    <li><div class="posCatalog_select posCatalog_active" id="cur102"><span class="posCatalog_name" title="数据同步方式"><em class="posCatalog_sbar">1.2</em> 数据同步方式</span></div>
+     <ul><li><div class="posCatalog_select" id="cur103"><span class="posCatalog_name" title="同步传输"><em class="posCatalog_sbar">1.2.1</em> 同步传输</span></div></li></ul>
+    </li>
+   </ul></div>
+  </li>
+ </ul></div></div>`
+ const r=await probeDocument(recipes.chaoxing)
+ expect(r.chapters.map(c=>c.title)).toEqual(['通信方式','数据同步方式','同步传输'])
+ expect(r.chapters.map(c=>c.target?.selector)).toEqual(['.posCatalog_name','.posCatalog_name','.posCatalog_name'])
+ expect(r.activeChapter).toBe('数据同步方式')
+ expect(r.activeTarget).toEqual(r.chapters[1].target)
+})
+it('reads legacy chapter titles without turning native script links into navigable URLs',async()=>{
+ document.body.innerHTML='<div id="content1"><div id="coursetree"><ul><li><h4 id="cur101"><a title="通信方式" href="javascript:toOld(101)"><span class="hideChapterNumber">1.1</span>通信方式</a></h4></li></ul></div></div>'
+ const r=await probeDocument(recipes.chaoxing)
+ expect(r.chapters).toHaveLength(1)
+ expect(r.chapters[0].title).toBe('通信方式')
+ expect(r.chapters[0].url).toBe(location.href)
+ await expect(probeDocument(recipes.chaoxing,'click',r.chapters[0].target)).rejects.toThrow('手动')
+})
 it('does not choose among multiple visible videos',async()=>{media();media();expect((await probeDocument(recipes.chaoxing)).media).toBeNull();await expect(probeDocument(recipes.chaoxing,'play')).rejects.toThrow('唯一')})
 it('reports a distinct result for a browser requiring a user gesture',async()=>{
  media({paused:true,currentTime:0});vi.mocked(HTMLMediaElement.prototype.play).mockRejectedValueOnce(new DOMException('gesture required','NotAllowedError'))

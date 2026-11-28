@@ -16,7 +16,7 @@ export function safeUrl(raw: string): string {
 }
 export function fingerprint(value: string): string { return createHash('sha256').update(value).digest('hex').slice(0, 20) }
 export function redact(text: string): string {
- return text.replace(/https?:\/\/[^\s"'<>]+/gi, '[url-redacted]').replace(/(?:cookie|authorization|password|passwd|token|ticket|secret|ckenc|验证码|密码)\s*[:=]\s*[^\s,;]+/gi, '[credential-redacted]').slice(0, 1200)
+ return text.replace(/https?:\/\/[^\s"'<>]+/gi, '[url-redacted]').replace(/(^|[^A-Za-z0-9_])(?:cookie|authorization|password|passwd|token|ticket|secret|signature|ckenc|oldenc|stuenc|enc|验证码|密码)(?=\s*[:=])\s*[:=]\s*[^\s,;]+/gi, '$1[credential-redacted]').slice(0, 1200)
 }
 export function trustedSender(senderId: number, expectedId: number, isMainFrame: boolean, url: string, expectedUrl: string): boolean {
  if (senderId !== expectedId || !isMainFrame) return false
@@ -28,8 +28,10 @@ export const partitionFor = (platform: PlatformId, accountId: string): string =>
 export function isPersistableCourseUrl(platform:PlatformId,raw:string):boolean {
  if(!isAllowedUrl(platform,raw))return false
  const url=new URL(raw);const sensitive=/token|ticket|password|passwd|cookie|authorization|secret|signature|ckenc|access.?key|auth.?key|session.?id/i
- if([...url.searchParams.keys()].some(k=>sensitive.test(k)))return false
- return !/(?:token|ticket|password|secret|authorization|sessionid|ckenc)=/i.test(url.hash)&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
+ const chaoxingContext=/^(?:enc|oldenc|stuenc)$/i
+ if([...url.searchParams.keys()].some(k=>sensitive.test(k)||(platform==='chaoxing'&&chaoxingContext.test(k))))return false
+ const sensitiveHashParameter=platform==='chaoxing'?/(?:^|[&#?])(?:token|ticket|password|secret|authorization|sessionid|ckenc|oldenc|stuenc|enc)(?:=|%3d)/i:/(?:^|[&#?])(?:token|ticket|password|secret|authorization|sessionid|ckenc)(?:=|%3d)/i
+ return !sensitiveHashParameter.test(url.hash)&&!/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw)
 }
 
 // A v24 URL without its signature is an identity only. Never navigate to this

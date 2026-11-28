@@ -42,7 +42,7 @@ class LocalAcceptanceLauncher(unittest.TestCase):
         shutil.copyfile(PROJECT / 'scripts/start-local-acceptance.ps1',
                         self.root / 'scripts/start-local-acceptance.ps1')
         (self.root / 'reports').mkdir()
-        relative = 'release/candidate-0.1.6-stability/win-unpacked'
+        relative = 'release/candidate-0.1.6-chapter-safety-20261128/win-unpacked'
         self.directory = self.root / relative
         self.executable = self.directory / 'CampusCourseDesktop.exe'
         self.asar = self.directory / 'resources/app.asar'
@@ -50,14 +50,14 @@ class LocalAcceptanceLauncher(unittest.TestCase):
         self.executable.write_bytes(b'portable-executable-fixture')
         self.asar.write_bytes(b'portable-asar-fixture')
         self.report = {
-            'candidateKind': 'development-candidate', 'version': '0.1.6', 'candidate': 'stability',
+            'candidateKind': 'development-candidate', 'version': '0.1.6', 'candidate': 'chapter-safety-20261128',
             'unpackedDirectory': relative, 'checks': {'packagedIsolatedLaunch': True},
             'appAsarSha256': hashlib.sha256(self.asar.read_bytes()).hexdigest(),
             'portableExecutableSha256': hashlib.sha256(self.executable.read_bytes()).hexdigest(),
         }
 
     def launch(self, profile=''):
-        (self.root / 'reports/stability-candidate.json').write_text(json.dumps(self.report), encoding='utf-8')
+        (self.root / 'reports/manual-acceptance-candidate.json').write_text(json.dumps(self.report), encoding='utf-8')
         env = {name: value for name, value in os.environ.items() if name.casefold() != 'psmodulepath'}
         env.update(TEMP=str(self.temp), TMP=str(self.temp), KEYU_TEST_LAUNCH=str(self.trace), KEYU_TEST_PROFILE=profile)
         return subprocess.run([POWERSHELL, '-NoProfile', '-NonInteractive', '-File', str(self.harness)],
