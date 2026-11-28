@@ -5,6 +5,11 @@ export type PageCheckLayout = 'chaoxing-space' | 'chaoxing-v24-directory' | 'cha
 export type PageCheckFinding = 'login' | 'verification' | 'multiple-videos' | 'player-error' | 'page-prompt' | 'chapter-address' | 'no-chapters' | 'no-known-structure'
 
 export interface PageCheckFrames { eligible: number; ignored: number }
+export interface PageCheckChapterAddress {
+ rejectedChapterUrls: number
+ rejectedFrameUrls: number
+ noTarget: number
+}
 
 export type PageCheckResult =
  | { status: Exclude<PageCheckStatus, 'read'>; frames: PageCheckFrames | null }
@@ -15,6 +20,7 @@ export type PageCheckResult =
    courses: number
    chapterCandidates: number
    usableChapters: number
+   chapterAddress: PageCheckChapterAddress
    visibleVideos: number
    finding: PageCheckFinding | null
   }

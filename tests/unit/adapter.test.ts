@@ -66,7 +66,7 @@ describe('chapter identity and observation',()=>{
   const rawUrl='https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&enc=synthetic-context'
   const chapters=Array.from({length:12},(_,index)=>({...chapter(index),url:rawUrl.replace('knowledgeid=301',`knowledgeid=${301+index}`),target:{...chapter(index).target!,frameUrl:rawFrame,index}}))
   const result=summarizePage('chaoxing',{eligible:2,ignored:0},[{...probe(),url:rawFrame,chapters}])
-  expect(result).toMatchObject({status:'read',chapterCandidates:12,usableChapters:12,finding:null})
+  expect(result).toMatchObject({status:'read',chapterCandidates:12,usableChapters:12,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},finding:null})
   expect(JSON.stringify(result)).not.toMatch(/synthetic-context|enc=/)
  })
  it('resolves a stored safe frame identity to one live frame for native chapter controls',async()=>{
@@ -194,7 +194,7 @@ describe('read-only page check and playback selection',()=>{
   const directory={...page(),title:'synthetic-private-name',issue:'synthetic-private-detail',visibleVideos:0}
   const {contents,children}=fixture({...page([]),url:'https://i.chaoxing.com/',visibleVideos:0},[directory,{...page([]),url:'https://other.example.test/secret'}])
   const result=await new PlatformAdapter('chaoxing').checkPage(contents)
-  expect(result).toEqual({status:'read',frames:{eligible:2,ignored:1},layouts:['chaoxing-space','chaoxing-v24-directory','directory'],courses:1,chapterCandidates:0,usableChapters:0,visibleVideos:0,finding:'page-prompt'})
+  expect(result).toEqual({status:'read',frames:{eligible:2,ignored:1},layouts:['chaoxing-space','chaoxing-v24-directory','directory'],courses:1,chapterCandidates:0,usableChapters:0,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},visibleVideos:0,finding:'page-prompt'})
   expect(children[1].executeJavaScript).not.toHaveBeenCalled()
  })
  it('does not report usable results for an unreadable nested page',async()=>{

@@ -48,7 +48,7 @@ it('keeps DOM candidates, normalized chapters, and page-check counts consistent'
  const pageCheck = await adapter.checkPage(contents)
  const chapters = await adapter.chapters(contents, course)
 
- expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,finding:null})
+ expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,chapterAddress:{rejectedChapterUrls:1,rejectedFrameUrls:0,noTarget:0},finding:null})
  expect(chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节'])
  expect(chapters[0].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
  expect(chapters[1].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101')

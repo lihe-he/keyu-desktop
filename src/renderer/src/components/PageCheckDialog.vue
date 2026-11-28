@@ -41,6 +41,7 @@ const text = computed(() => {
  if (result.status === 'read') lines.push(
   `识别到：${result.layouts.map(layout => layoutLabels[layout]).join('、') || '未知布局'}`,
   `课程 ${result.courses} · 章节候选 ${result.chapterCandidates} · 地址可用于读取的章节 ${result.usableChapters} · 可见视频 ${result.visibleVideos}`,
+  ...(result.chapterCandidates ? [`章节地址拒绝 ${result.chapterAddress.rejectedChapterUrls} · 来源框架拒绝 ${result.chapterAddress.rejectedFrameUrls} · 无目标 ${result.chapterAddress.noTarget}`] : []),
   ...(result.finding ? [findingLabels[result.finding]] : [])
  )
  return lines.join('\n')
