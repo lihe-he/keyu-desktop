@@ -14,8 +14,11 @@ function Assert-CandidateFile([string]$Path, [string]$ExpectedHash) {
 
 $root = (Get-Item -LiteralPath $PSScriptRoot).Parent.FullName
 $report = Get-Content -LiteralPath (Join-Path $root 'reports\manual-acceptance-candidate.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+$unitPassed=$report.checks.unitPassed
+$unitPassedIsInteger = $unitPassed -is [int] -or $unitPassed -is [long]
 if ($report.candidateKind -cne 'development-candidate' -or $report.checks.packagedIsolatedLaunch -ne $true -or
-    $report.version -cnotmatch '\A\d+\.\d+\.\d+\z' -or $report.candidate -cnotmatch '\A[a-z0-9][a-z0-9-]*\z') {
+    $report.version -cnotmatch '\A\d+\.\d+\.\d+\z' -or $report.candidate -cnotmatch '\A[a-z0-9][a-z0-9-]*\z' -or
+    $report.sourceCommit -cnotmatch '\A[0-9a-f]{40}\z' -or !$unitPassedIsInteger -or $unitPassed -le 0) {
     throw 'No verified portable development candidate was selected.'
 }
 $relative = 'release/candidate-{0}-{1}/win-unpacked' -f $report.version, $report.candidate
@@ -47,5 +50,7 @@ Assert-CandidateFile (Join-Path $candidateDirectory 'resources\app.asar') $repor
 Assert-CandidateFile $executable $report.portableExecutableSha256
 Start-Process -FilePath $executable -WorkingDirectory $candidateDirectory -ArgumentList "--campus-verification-profile=$ProfileId"
 "Started portable candidate $($report.version) ($($report.candidate))."
+"Source commit: $($report.sourceCommit)"
+"Unit tests: $unitPassed"
 "ProfileId: $ProfileId"
 "Resume: .\scripts\start-local-acceptance.ps1 -ProfileId $ProfileId"

@@ -3,6 +3,7 @@
   "version": "0.1.6",
   "candidate": "chapter-address-20261128-r4",
   "candidateKind": "development-candidate",
+  "sourceCommit": "e23dfdad2d821109f3624c17cc1791939ef34dbf",
   "checkedAt": "2026-11-28T12:08:45.144Z",
   "unpackedDirectory": "release/candidate-0.1.6-chapter-address-20261128-r4/win-unpacked",
   "installerPath": null,

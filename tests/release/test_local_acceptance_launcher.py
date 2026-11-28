@@ -50,8 +50,9 @@ class LocalAcceptanceLauncher(unittest.TestCase):
         self.executable.write_bytes(b'portable-executable-fixture')
         self.asar.write_bytes(b'portable-asar-fixture')
         self.report = {
-            'candidateKind': 'development-candidate', 'version': '0.1.6', 'candidate': 'chapter-safety-20261128',
-            'unpackedDirectory': relative, 'checks': {'packagedIsolatedLaunch': True},
+            'schemaVersion': 1, 'candidateKind': 'development-candidate', 'version': '0.1.6', 'candidate': 'chapter-safety-20261128',
+            'sourceCommit': 'e23dfdad2d821109f3624c17cc1791939ef34dbf',
+            'unpackedDirectory': relative, 'checks': {'packagedIsolatedLaunch': True, 'unitPassed': 363},
             'appAsarSha256': hashlib.sha256(self.asar.read_bytes()).hexdigest(),
             'portableExecutableSha256': hashlib.sha256(self.executable.read_bytes()).hexdigest(),
         }
@@ -74,6 +75,8 @@ class LocalAcceptanceLauncher(unittest.TestCase):
         self.assertEqual(str(uuid.UUID(profile)), profile)
         self.assertEqual(uuid.UUID(profile).version, 4)
         self.assertIn('ProfileId: ' + profile, result.stdout)
+        self.assertIn('Source commit: ' + self.report['sourceCommit'], result.stdout)
+        self.assertIn('Unit tests: ' + str(self.report['checks']['unitPassed']), result.stdout)
         return profile
 
     def test_fresh_launch_passes_only_new_verification_profile(self):
@@ -92,6 +95,19 @@ class LocalAcceptanceLauncher(unittest.TestCase):
             with self.subTest(profile=profile):
                 self.assertNotEqual(self.launch(profile).returncode, 0)
                 self.assertFalse(self.trace.exists())
+
+    def test_refuses_candidate_without_source_commit_or_unit_count(self):
+        for field, value in (('sourceCommit', 'unknown'), ('checks', {'packagedIsolatedLaunch': True}),
+                             ('checks', {'packagedIsolatedLaunch': True, 'unitPassed': '363'}),
+                             ('checks', {'packagedIsolatedLaunch': True, 'unitPassed': 0}),
+                             ('checks', {'packagedIsolatedLaunch': True, 'unitPassed': 363.0}),
+                             ('checks', {'packagedIsolatedLaunch': True, 'unitPassed': True})):
+            with self.subTest(field=field):
+                original = self.report[field]
+                self.report[field] = value
+                self.assertNotEqual(self.launch().returncode, 0)
+                self.assertFalse(self.trace.exists())
+                self.report[field] = original
 
     def test_refuses_mismatched_candidate_digests_and_directory(self):
         for field, value in (('portableExecutableSha256', '0' * 64), ('appAsarSha256', '0' * 64),
