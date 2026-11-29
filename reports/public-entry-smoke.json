@@ -1,7 +1,7 @@
 {
   "kind": "real-public-entry-NOT-authenticated-course-acceptance",
-  "passed": false,
-  "startedAt": "2026-11-29T01:31:17.552Z",
+  "passed": true,
+  "startedAt": "2026-11-29T06:11:22.210Z",
   "platforms": [
     {
       "platform": "chaoxing",
@@ -19,37 +19,151 @@
           "visiblePasswordInputs": 1
         }
       ],
-      "loadErrors": []
+      "loadErrors": [],
+      "navigationEvents": [
+        {
+          "sequence": 1,
+          "type": "start",
+          "mainFrame": true,
+          "inPlace": false,
+          "mainNavigation": 1,
+          "scheme": "https"
+        },
+        {
+          "sequence": 2,
+          "type": "commit",
+          "mainNavigation": 1,
+          "statusCode": 200
+        },
+        {
+          "sequence": 3,
+          "type": "finish",
+          "mainNavigation": 1
+        }
+      ]
     },
     {
       "platform": "icourse",
-      "openSucceeded": false,
+      "openSucceeded": true,
       "loginProbe": "unknown",
       "frames": [
         {
           "origin": "https://www.icourse163.org",
           "bridgeExposed": false,
           "chaoxingHttpsReturn": null,
-          "hasLoginText": false,
+          "hasLoginText": true,
           "nodeExposed": false,
           "playingMedia": 0,
           "ready": "complete",
           "visiblePasswordInputs": 0
         }
       ],
-      "loadErrors": [
+      "loadErrors": [],
+      "navigationEvents": [
         {
-          "code": -3,
-          "mainFrame": true
+          "sequence": 1,
+          "type": "start",
+          "mainFrame": true,
+          "inPlace": false,
+          "mainNavigation": 2,
+          "scheme": "https"
+        },
+        {
+          "sequence": 2,
+          "type": "commit",
+          "mainNavigation": 2,
+          "statusCode": 200
+        },
+        {
+          "sequence": 3,
+          "type": "start",
+          "mainFrame": false,
+          "inPlace": false,
+          "mainNavigation": 2,
+          "scheme": "other"
+        },
+        {
+          "sequence": 4,
+          "type": "start",
+          "mainFrame": false,
+          "inPlace": false,
+          "mainNavigation": 2,
+          "scheme": "https"
+        },
+        {
+          "sequence": 5,
+          "type": "start",
+          "mainFrame": false,
+          "inPlace": false,
+          "mainNavigation": 2,
+          "scheme": "other"
+        },
+        {
+          "sequence": 6,
+          "type": "finish",
+          "mainNavigation": 2
+        }
+      ]
+    },
+    {
+      "platform": "zhihuishu",
+      "openSucceeded": true,
+      "loginProbe": "logged-out",
+      "frames": [
+        {
+          "origin": "https://login.zhihuishu.com",
+          "bridgeExposed": false,
+          "chaoxingHttpsReturn": null,
+          "hasLoginText": true,
+          "nodeExposed": false,
+          "playingMedia": 0,
+          "ready": "complete",
+          "visiblePasswordInputs": 1
+        }
+      ],
+      "loadErrors": [],
+      "navigationEvents": [
+        {
+          "sequence": 1,
+          "type": "start",
+          "mainFrame": true,
+          "inPlace": false,
+          "mainNavigation": 3,
+          "scheme": "https"
+        },
+        {
+          "sequence": 2,
+          "type": "commit",
+          "mainNavigation": 3,
+          "statusCode": 200
+        },
+        {
+          "sequence": 3,
+          "type": "start",
+          "mainFrame": true,
+          "inPlace": true,
+          "mainNavigation": 4,
+          "scheme": "https"
+        },
+        {
+          "sequence": 4,
+          "type": "start",
+          "mainFrame": true,
+          "inPlace": true,
+          "mainNavigation": 5,
+          "scheme": "https"
+        },
+        {
+          "sequence": 5,
+          "type": "finish",
+          "mainNavigation": 5
         }
       ]
     }
   ],
   "version": "0.1.6",
-  "packaged": true,
+  "packaged": false,
   "isolatedVerification": true,
-  "temporaryProfileCleaned": true,
-  "finishedAt": "2026-11-29T01:32:01.284Z",
-  "error": "AssertionError [ERR_ASSERTION]: icourse: entry command failed",
-  "temporaryProfile": "cleaned"
+  "finishedAt": "2026-11-29T06:11:57.804Z",
+  "temporaryProfileCleaned": true
 }

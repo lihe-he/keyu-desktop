@@ -28,13 +28,38 @@ let profilePrepared = false, profileCleaned = false;
     report.version = before.data.version; report.packaged = Boolean(packaged); report.isolatedVerification = true;
     await app.evaluate(({ app }) => {
       globalThis.__entryLoadErrors = [];
+      globalThis.__entryNavigationEvents = [];
+      globalThis.__entryMainNavigation = 0;
+      const record = (type, fields = {}) => globalThis.__entryNavigationEvents.push({
+        sequence: globalThis.__entryNavigationEvents.length + 1,
+        type,
+        ...fields
+      });
       app.on('web-contents-created', (_event, wc) => {
+        wc.on('did-start-navigation', (_e, url, inPlace, mainFrame) => {
+          if (mainFrame) globalThis.__entryMainNavigation++;
+          let scheme = 'other';
+          try { scheme = new URL(url).protocol === 'https:' ? 'https' : new URL(url).protocol === 'http:' ? 'http' : 'other'; } catch {}
+          record('start', { mainFrame, inPlace, mainNavigation: globalThis.__entryMainNavigation, scheme });
+        });
+        wc.on('will-redirect', (_e, url, inPlace, mainFrame) => {
+          let scheme = 'other';
+          try { scheme = new URL(url).protocol === 'https:' ? 'https' : new URL(url).protocol === 'http:' ? 'http' : 'other'; } catch {}
+          record('redirect', { mainFrame, inPlace, mainNavigation: globalThis.__entryMainNavigation, scheme });
+        });
+        wc.on('did-navigate', (_e, _url, statusCode) => record('commit', { mainNavigation: globalThis.__entryMainNavigation, statusCode }));
+        wc.on('did-finish-load', () => record('finish', { mainNavigation: globalThis.__entryMainNavigation }));
+        wc.on('did-fail-provisional-load', (_e, code, _description, _url, mainFrame) =>
+          record('provisional-failure', { mainFrame, mainNavigation: globalThis.__entryMainNavigation, code }));
         wc.on('did-fail-load', (_e, code, _description, _url, mainFrame) => {
           globalThis.__entryLoadErrors.push({ code, mainFrame });
+          record('failure', { mainFrame, mainNavigation: globalThis.__entryMainNavigation, code });
         });
       });
     });
     for (const platform of ['chaoxing', 'icourse', 'zhihuishu']) {
+      const eventStart = await app.evaluate(() => globalThis.__entryNavigationEvents.length);
+      const errorStart = await app.evaluate(() => globalThis.__entryLoadErrors.length);
       const added = await cmd({ type: 'account.add', platform, label: '官方入口检查临时账号' }); assert(added.ok);
       const account = added.data; created.push(account);
       const opened = await cmd({ type: 'account.open', accountId: account.id });
@@ -64,8 +89,17 @@ let profilePrepared = false, profileCleaned = false;
         return states;
       }, new URL(info.url).origin) : [];
       const login = await cmd({ type: 'account.check', accountId: account.id });
-      const loadErrors = await app.evaluate(() => globalThis.__entryLoadErrors.splice(0));
-      const row = { platform, openSucceeded: opened.ok, loginProbe: login.ok ? login.data : 'read-failed', frames, loadErrors };
+      const loadErrors = await app.evaluate((_, start) => {
+        const events = globalThis.__entryLoadErrors.slice(start);
+        globalThis.__entryLoadErrors.length = 0;
+        return events;
+      }, errorStart);
+      const navigationEvents = await app.evaluate((_, start) => {
+        const events = globalThis.__entryNavigationEvents.slice(start);
+        globalThis.__entryNavigationEvents.length = 0;
+        return events;
+      }, eventStart);
+      const row = { platform, openSucceeded: opened.ok, loginProbe: login.ok ? login.data : 'read-failed', frames, loadErrors, navigationEvents };
       report.platforms.push(row); console.log(JSON.stringify(row));
       await fs.writeFile(reportFile, JSON.stringify(report, null, 2));
       const removed = await cmd({ type: 'account.delete', accountId: account.id }); assert(removed.ok);

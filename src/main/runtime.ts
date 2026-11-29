@@ -11,8 +11,10 @@ import { blockedNavigationMessage, pageLoadFailure, courseHttpsRetry, courseDest
 import { ManualPlaybackRequired } from './core/playback'
 interface ManualPlayback { chapterId: string; revision: number; target: PlaybackFrame; ready: boolean; waiting?: AbortController }
 interface Entry { view: WebContentsView; accountId: string; platform: PlatformId; taskId: string|null; generation: number; documentRevision:number; mode:'browse'|'task'; visible:boolean; allowedToPlay:boolean; expectedUrl:string; navigationChanged:boolean; browsingCourseId?:string; manualPlayback?:ManualPlayback }
-interface NavigationAttempt {entry:Entry;generation:number;controller:AbortController;source:string;loginPage:boolean;blocker?:string;secureRetry?:string}
+interface NavigationAttempt {entry:Entry;generation:number;controller:AbortController;source:string;loginPage:boolean;blocker?:string;secureRetry?:string;started?:boolean;committedUrl?:string;finished?:boolean;mainFrameNavigation?:number;committedNavigation?:number}
 class NavigationTimeoutError extends Error {constructor(){super('平台页面加载超时，请检查网络或稍后重试。')}}
+const abortedLoadCompletionWaitMs=5000
+function navigationUrl(raw:string):string|null {try{return new URL(raw).href}catch{return null}}
 export class BrowserRuntime implements PlaybackRuntime {
  private entries=new Map<PlatformId,Entry>();private sessions=new Map<string,Session>();private popups=new Map<string,Set<BrowserWindow>>();private displayed:PlatformId|null=null;private lastBounds:Bounds|null=null
  // Retain at most one directory document per platform, in its account session.
@@ -105,9 +107,41 @@ export class BrowserRuntime implements PlaybackRuntime {
  }
  private async loadNavigation(attempt:NavigationAttempt,url:string):Promise<void>{
   this.assertNavigation(attempt)
-  const contents=attempt.entry.view.webContents,signal=attempt.controller.signal
-  let timer:ReturnType<typeof setTimeout>|undefined,abort:()=>void=()=>{}
+  const entry=attempt.entry,contents=entry.view.webContents,signal=attempt.controller.signal
+  let timer:ReturnType<typeof setTimeout>|undefined,completionTimer:ReturnType<typeof setTimeout>|undefined,abort:()=>void=()=>{}
+  let complete:()=>void=()=>{}
+  const observedUrls=new Set<string>(),initialUrl=navigationUrl(url)
+  if(initialUrl)observedUrls.add(initialUrl)
+  attempt.started=false;attempt.committedUrl=undefined;attempt.finished=false;attempt.mainFrameNavigation=0;attempt.committedNavigation=undefined
+  const onStart=(_event:Electron.Event,target:string,_inPlace:boolean,isMainFrame:boolean)=>{
+   if(!isMainFrame)return
+   const targetUrl=navigationUrl(target)
+   if(!targetUrl||!observedUrls.has(targetUrl))return
+   attempt.started=true;attempt.mainFrameNavigation=(attempt.mainFrameNavigation??0)+1
+   attempt.committedUrl=undefined;attempt.committedNavigation=undefined;attempt.finished=false
+  }
+  const onRedirect=(_event:Electron.Event,target:string,_inPlace:boolean,isMainFrame:boolean)=>{
+   if(!isMainFrame||!attempt.started||!isAllowedUrl(entry.platform,target))return
+   const targetUrl=navigationUrl(target);if(targetUrl)observedUrls.add(targetUrl)
+  }
+  const onNavigate=(_event:Electron.Event,target:string)=>{
+   const targetUrl=navigationUrl(target)
+   if(attempt.started&&targetUrl&&observedUrls.has(targetUrl)&&isAllowedUrl(entry.platform,targetUrl)){
+    attempt.committedUrl=targetUrl;attempt.committedNavigation=attempt.mainFrameNavigation;attempt.finished=false
+   }
+  }
+  const onFinish=()=>{
+   const current=navigationUrl(contents.getURL())
+   if(attempt.started&&attempt.committedUrl&&attempt.committedNavigation===attempt.mainFrameNavigation&&current===attempt.committedUrl&&isAllowedUrl(entry.platform,current)){
+    attempt.finished=true;complete()
+   }
+  }
   try{
+   const waitComplete=new Promise<void>(resolve=>{complete=resolve})
+   contents.on('did-start-navigation',onStart)
+   contents.on('will-redirect',onRedirect)
+   contents.on('did-navigate',onNavigate)
+   contents.on('did-finish-load',onFinish)
    const cancelled=new Promise<never>((_resolve,reject)=>{abort=()=>reject(new Error('页面操作已取消。'));signal.addEventListener('abort',abort,{once:true})})
    const timedOut=new Promise<never>((_resolve,reject)=>{timer=setTimeout(()=>{
     if(!this.ownsNavigation(attempt)){reject(new Error('页面操作已取消。'));return}
@@ -115,8 +149,22 @@ export class BrowserRuntime implements PlaybackRuntime {
     // stopping only this attempt's still-current navigation.
     attempt.source='';attempt.secureRetry=undefined;reject(new NavigationTimeoutError());contents.stop()
    },30000)})
-   await Promise.race([contents.loadURL(url),cancelled,timedOut]);this.assertNavigation(attempt)
-  }finally{if(timer)clearTimeout(timer);signal.removeEventListener('abort',abort)}
+   try{await Promise.race([contents.loadURL(url),cancelled,timedOut])}
+   catch(error){
+    const code=typeof error==='object'&&error!==null&&'errno' in error&&typeof error.errno==='number'?error.errno:undefined
+     if(code===-3&&!signal.aborted&&!attempt.blocker&&!attempt.secureRetry&&attempt.committedUrl){
+     if(!attempt.finished)await Promise.race([waitComplete,cancelled,timedOut,new Promise<void>(resolve=>{completionTimer=setTimeout(resolve,abortedLoadCompletionWaitMs)})])
+     this.assertNavigation(attempt)
+     const current=navigationUrl(contents.getURL())
+     if(attempt.finished&&!attempt.blocker&&attempt.committedUrl&&attempt.committedNavigation===attempt.mainFrameNavigation&&current===attempt.committedUrl&&current!==null&&isAllowedUrl(entry.platform,current))return
+     }
+    throw error
+   }
+   this.assertNavigation(attempt)
+  }finally{
+   if(timer)clearTimeout(timer);if(completionTimer)clearTimeout(completionTimer);signal.removeEventListener('abort',abort)
+   contents.removeListener('did-start-navigation',onStart);contents.removeListener('will-redirect',onRedirect);contents.removeListener('did-navigate',onNavigate);contents.removeListener('did-finish-load',onFinish)
+  }
  }
  private async load(entry:Entry,url:string):Promise<number>{
   if(!isAllowedUrl(entry.platform,url))throw new Error('课程地址不在该平台允许的范围内。')

@@ -22,6 +22,19 @@ async function assertNoReparsePoints(directory) {
  }
 }
 
+async function removeEmptyRoot(root, tempDirectory) {
+ try {
+  const stat = await fs.lstat(root);
+  if (!stat.isDirectory() || stat.isSymbolicLink()) return;
+  const [realTempDirectory, realRoot] = await Promise.all([fs.realpath(tempDirectory), fs.realpath(root)]);
+  if (path.dirname(realRoot) !== realTempDirectory || path.basename(realRoot) !== profileRootName) return;
+  if ((await fs.readdir(root)).length > 0) return;
+  await fs.rmdir(root);
+ } catch (error) {
+  if (!['ENOENT', 'ENOTEMPTY'].includes(error?.code)) throw error;
+ }
+}
+
 function verificationProfile(options = {}) {
  const id = options.id || randomUUID();
  assert(idPattern.test(id), 'Refusing to use an invalid verification profile ID.');
@@ -65,6 +78,7 @@ function verificationProfile(options = {}) {
    assert.deepEqual(JSON.parse(marker), { application: 'keyu-desktop', id, ownerToken }, 'Refusing to remove a profile without this check\'s ownership marker.');
    await fs.rm(directory, { recursive: true, force: false, maxRetries: 3, retryDelay: 100 });
    prepared = false;
+   await removeEmptyRoot(root, tempDirectory);
    return true;
   }
  };

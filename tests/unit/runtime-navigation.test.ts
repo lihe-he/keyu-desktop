@@ -25,8 +25,10 @@ class FakeContents extends EventEmitter {
  }))
  stop=vi.fn(()=>{if(this.active){this.active.stopped=true;this.active.reject({errno:-3})}})
  close=vi.fn(()=>{this.destroyed=true;this.active?.reject({errno:-3});this.emit('destroyed')})
- finish(index:number,url?:string){const pending=this.loads[index];if(this.active===pending&&!pending.stopped&&!pending.failed){this.url=url??pending.url;this.emit('did-navigate',{},this.url)}pending.resolve()}
- fail(index:number,errno=-3){this.loads[index].failed=true;this.loads[index].reject({errno})}
+ commit(index:number,url?:string){const pending=this.loads[index];if(this.active===pending&&!pending.stopped){this.url=url??pending.url;this.emit('did-navigate',{},this.url,200,'OK')}}
+ complete(index:number){const pending=this.loads[index];if(this.active===pending&&!pending.stopped)this.emit('did-finish-load')}
+ finish(index:number,url?:string){const pending=this.loads[index];if(this.active===pending&&!pending.stopped&&!pending.failed){this.commit(index,url);this.complete(index)}pending.resolve()}
+ fail(index:number,errno=-3){const pending=this.loads[index];pending.failed=true;this.emit('did-fail-load',{},errno,'synthetic failure',pending.url,true);pending.reject({errno})}
  redirect(url:string,isMainFrame=true){const event={url,isMainFrame,preventDefault:vi.fn()};this.emit('will-redirect',event,url,false,isMainFrame);return event}
  requestNavigation(url:string,isMainFrame=true){const event={url,isMainFrame,preventDefault:vi.fn()};this.emit('will-frame-navigate',event);return event}
 }
@@ -140,6 +142,99 @@ describe('navigation ownership and bounded HTTPS recovery',()=>{
   expect((await result)?.message).toContain('主页面 · 服务端重定向')
   expect(contents.loadURL).toHaveBeenCalledTimes(2);expect(contents.stop).not.toHaveBeenCalled()
   expect(JSON.stringify(warn.mock.calls)).not.toMatch(/synthetic-signature|synthetic-hop|ckenc/)
+ })
+})
+
+describe('aborted load completion belongs to the current main document',()=>{
+ const account=accounts[2],entry='https://www.icourse163.org/',destination='https://www.icourse163.org/channel/2001.htm'
+
+ it.each(['before','after'] as const)('accepts an allowed committed main document that finishes %s a loadURL abort',async order=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination)
+  if(order==='before')contents.complete(0)
+  contents.fail(0);await flush()
+  if(order==='after')contents.complete(0)
+  expect(await result).toBeNull();expect(contents.getURL()).toBe(destination)
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(contents.stop).not.toHaveBeenCalled()
+  expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not reject a successful main document for a later child-frame abort',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.finish(0);expect(await result).toBeNull()
+  contents.emit('did-fail-load',{},-3,'synthetic child failure','https://www.icourse163.org/frame',false)
+  expect(warn).not.toHaveBeenCalled();expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it.each([-3,-105])('does not accept main-document error %s without a committed document',async errno=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.fail(0,errno)
+  expect((await result)?.message).toContain(`错误代码 ${errno}`)
+  expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not accept a non-abort load error even after commit and finish',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.commit(0,destination);contents.complete(0);contents.fail(0,-105)
+  expect((await result)?.message).toContain('错误代码 -105');expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('fails within a bounded wait when an aborted committed document never finishes',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination);contents.fail(0);await flush()
+  await vi.advanceTimersByTimeAsync(5000)
+  expect((await result)?.message).toContain('错误代码 -3');expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it.each(['close','reload','replacement'] as const)('returns cancellation immediately when %s interrupts an abort-completion wait',async action=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination);contents.fail(0);await flush()
+  let settled:Error|null|undefined;void result.then(error=>{settled=error})
+  let replacement:Promise<void>|undefined
+  if(action==='close')runtime.close(account.platform)
+  else if(action==='reload')await runtime.navigate(account.platform,'reload')
+  else replacement=runtime.browse(account,destination)
+  await flush();expect(settled?.message).toContain('取消')
+  if(replacement){contents.finish(1);await replacement}
+  expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not recover a blocked redirect from an earlier committed document',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination)
+  contents.fail(0);await flush()
+  expect(contents.redirect('http://www.icourse163.org/').preventDefault).toHaveBeenCalledTimes(1)
+  contents.complete(0)
+  expect((await result)?.message).toContain('HTTP');expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not reuse an earlier finish after a later main document starts',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination);contents.complete(0)
+  contents.emit('did-start-navigation',{},destination,false,true)
+  contents.fail(0)
+  expect((await result)?.message).toContain('错误代码 -3');expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not recover after the completed document URL changes without another finish',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.redirect(destination)
+  contents.commit(0,destination);contents.complete(0)
+  contents.url='https://www.icourse163.org/channel/2002.htm';contents.fail(0)
+  expect((await result)?.message).toContain('错误代码 -3');expect(vi.getTimerCount()).toBe(0)
+ })
+
+ it('does not reuse an unrelated allowed page after the requested load aborts',async()=>{
+  const result=resultOf(runtime.browse(account,entry)),contents=contentsFor(account)
+  contents.emit('did-start-navigation',{},'https://www.icourse163.org/channel/2002.htm',false,true)
+  contents.commit(0,'https://www.icourse163.org/channel/2002.htm')
+  contents.fail(0,-3);await flush()
+  expect((await result)?.message).toContain('错误代码 -3');expect(vi.getTimerCount()).toBe(0)
  })
 })
 

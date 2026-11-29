@@ -45,6 +45,16 @@ describe('one-time packaged verification profiles',()=>{
   await expect(readFile(join(sibling,'campus.sqlite3'),'utf8')).resolves.toBe('preserve')
  })
 
+ it('removes the dedicated root only when no other verification profile remains',async()=>{
+  const tempDirectory=await temporaryRoot()
+  const profile=verificationProfile({id,tempDirectory})
+  const root=join(tempDirectory,'CampusCourseDesktop-verification')
+  await profile.prepare()
+  profile.markProcessExited()
+  await profile.cleanup()
+  await expect(lstat(root)).rejects.toMatchObject({code:'ENOENT'})
+ })
+
  it('refuses cleanup until process exit is confirmed',async()=>{
   const profile=verificationProfile({id,tempDirectory:await temporaryRoot()})
   await profile.prepare()
