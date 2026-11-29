@@ -9,7 +9,8 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
  const chapterTitle=(el:Element):string => {
   const owner=el.closest('.posCatalog_select')
   const nativeName=el.matches('.posCatalog_name')?el:owner?.querySelector(':scope > .posCatalog_name')
-  return (nativeName?.getAttribute('title')||el.getAttribute('title')||text(el)).replace(/\s+/g,' ').trim().slice(0,180)
+  const namedChild=nativeName??el.querySelector('.chapter_title,.chapter-name,.catalog_name,.catalogTitle,h3,h4')
+  return (namedChild?.getAttribute('title')||el.getAttribute('title')||text(namedChild??el)).replace(/\s+/g,' ').trim().slice(0,180)
  }
  const completion=(el: Element): Completion => {
   const markers=[el,...Array.from(el.querySelectorAll('[title],[aria-label],.status,.state'))].filter(visible)

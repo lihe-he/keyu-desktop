@@ -39,6 +39,12 @@ it('reads the modern Chaoxing knowledge-id chapter tree',async()=>{
  ])
  expect(r.chapters.every(c=>c.target?.frameUrl===location.href)).toBe(true)
 })
+it('uses a nested chapter title instead of numbering and row status text',async()=>{
+ document.body.innerHTML='<div class="chapter_item"><span class="chapter_title" title="视频 第一节">1.1 视频 第一节</span><span class="status">未完成</span></div>'
+ const r=await probeDocument(recipes.chaoxing)
+ expect(r.chapters).toHaveLength(1)
+ expect(r.chapters[0].title).toBe('视频 第一节')
+})
 it('excludes catalog groups and reads only native chapter rows in the modern Chaoxing tree',async()=>{
  document.body.innerHTML=`<div id="content1"><div id="coursetree"><ul>
   <li><div class="posCatalog_select firstLayer" id="100"><span class="posCatalog_title" title="数据通信">1 数据通信</span></div>
