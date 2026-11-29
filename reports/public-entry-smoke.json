@@ -1,7 +1,7 @@
 {
   "kind": "real-public-entry-NOT-authenticated-course-acceptance",
-  "passed": true,
-  "startedAt": "2026-11-28T14:22:15.631Z",
+  "passed": false,
+  "startedAt": "2026-11-29T01:31:17.552Z",
   "platforms": [
     {
       "platform": "chaoxing",
@@ -23,43 +23,33 @@
     },
     {
       "platform": "icourse",
-      "openSucceeded": true,
+      "openSucceeded": false,
       "loginProbe": "unknown",
       "frames": [
         {
           "origin": "https://www.icourse163.org",
           "bridgeExposed": false,
           "chaoxingHttpsReturn": null,
-          "hasLoginText": true,
+          "hasLoginText": false,
           "nodeExposed": false,
           "playingMedia": 0,
           "ready": "complete",
           "visiblePasswordInputs": 0
         }
       ],
-      "loadErrors": []
-    },
-    {
-      "platform": "zhihuishu",
-      "openSucceeded": true,
-      "loginProbe": "logged-out",
-      "frames": [
+      "loadErrors": [
         {
-          "origin": "https://login.zhihuishu.com",
-          "bridgeExposed": false,
-          "chaoxingHttpsReturn": null,
-          "hasLoginText": true,
-          "nodeExposed": false,
-          "playingMedia": 0,
-          "ready": "complete",
-          "visiblePasswordInputs": 1
+          "code": -3,
+          "mainFrame": true
         }
-      ],
-      "loadErrors": []
+      ]
     }
   ],
   "version": "0.1.6",
   "packaged": true,
   "isolatedVerification": true,
-  "finishedAt": "2026-11-28T14:22:40.842Z"
+  "temporaryProfileCleaned": true,
+  "finishedAt": "2026-11-29T01:32:01.284Z",
+  "error": "AssertionError [ERR_ASSERTION]: icourse: entry command failed",
+  "temporaryProfile": "cleaned"
 }

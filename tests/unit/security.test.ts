@@ -54,6 +54,11 @@ describe('credential-bearing course addresses never reach storage',()=>{
   expect(isPersistableCourseUrl('chaoxing','https://mooc1-2.chaoxing.com/lesson#lesson?signature=synthetic')).toBe(false)
   expect(chapterIdentityUrl('chaoxing','https://evil.example.test/course?enc=synthetic')).toBeNull()
  })
+ it('removes JWT-shaped chapter credentials before rejecting unsafe remnants',()=>{
+  const jwt='abcdefghijklmnop.qrstuvwxyzabcdef.ghijklmnopqrstuv'
+  expect(chapterIdentityUrl('chaoxing',`https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&enc=${jwt}`)).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
+  expect(chapterIdentityUrl('chaoxing',`https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301&ref=${jwt}`)).toBeNull()
+ })
  it('removes an encoded equals credential key and rejects malformed query keys',()=>{
   const encoded='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%3Dsynthetic-context&knowledgeid=301'
   const doubleEncoded='https://mooc1-2.chaoxing.com/lesson?courseid=101&enc%253Dsynthetic-context&knowledgeid=301'

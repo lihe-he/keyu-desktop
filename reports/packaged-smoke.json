@@ -1,8 +1,10 @@
 {
   "passed": true,
-  "at": "2026-11-28T14:21:40.389Z",
+  "at": "2026-11-28T15:10:35.606Z",
   "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.6-chapter-address-20261128-r5\\win-unpacked\\CampusCourseDesktop.exe",
   "isolatedVerification": true,
+  "finishedAt": "2026-11-28T15:10:37.685Z",
+  "temporaryProfileCleaned": true,
   "environment": {
     "packaged": true,
     "userData": "%TEMP%/CampusCourseDesktop-verification/[test-profile]",

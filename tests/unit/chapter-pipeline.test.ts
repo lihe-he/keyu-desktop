@@ -77,3 +77,24 @@ it('explains when chapter controls exist but every address is rejected', async (
  expect((error as Error).message).toBe('识别到 1 个章节控件，但地址或来源页面无法安全关联。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。')
  expect((error as Error).message).not.toMatch(/https?:\/\/|example\.org|knowledgeid/)
 })
+
+it('keeps signed context out of identities while counting all twelve chapters as usable', async () => {
+ const jwt='abcdefghijklmnop.qrstuvwxyzabcdef.ghijklmnopqrstuv'
+ document.body.innerHTML='<ul id="chapter-tree">'+Array.from({length:12},(_,index)=>`<li id="cur${301+index}" data-knowledgeid="${301+index}"><a href="https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=${301+index}&enc=${jwt}"><span class="chapter_title">视频 第${index+1}节</span></a></li>`).join('')+'</ul>'
+ const frame = {
+  url: location.href,
+  detached: false,
+  framesInSubtree: [] as WebFrameMain[],
+ } as unknown as WebFrameMain & { framesInSubtree: WebFrameMain[] }
+ frame.framesInSubtree = [frame]
+ const contents = Object.assign(new EventEmitter(), {
+  mainFrame: frame,
+  isDestroyed: () => false,
+  isLoading: () => false,
+  executeJavaScriptInIsolatedWorld: vi.fn(async () => probeDocument(recipes.chaoxing)),
+ }) as unknown as WebContents
+
+ const pageCheck = await new PlatformAdapter('chaoxing').checkPage(contents)
+ expect(pageCheck).toMatchObject({chapterCandidates:12,usableChapters:12,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},finding:null})
+ expect(JSON.stringify(pageCheck)).not.toContain(jwt)
+})

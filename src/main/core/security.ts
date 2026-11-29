@@ -82,11 +82,12 @@ export function isPersistableCourseUrl(platform:PlatformId,raw:string):boolean {
 }
 
 export function chapterIdentityUrl(platform:PlatformId,raw:string):string|null {
- if(!isAllowedUrl(platform,raw)||/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(raw))return null
+ if(!isAllowedUrl(platform,raw))return null
  const url=new URL(raw),hashKeys=hashParameterKeys(url.hash)
  if(hasMalformedQueryKey(url.search))return null
  for(const key of [...url.searchParams.keys()])if(sensitiveCourseKey(platform,key))url.searchParams.delete(key)
  if(hashKeys.some(key=>key===null||sensitiveCourseKey(platform,key)))url.hash=''
+ if(/[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}\.[A-Za-z0-9_-]{15,}/.test(url.href))return null
  return url.href
 }
 
