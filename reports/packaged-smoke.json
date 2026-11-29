@@ -1,9 +1,9 @@
 {
   "passed": true,
-  "at": "2026-11-28T15:10:35.606Z",
-  "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.6-chapter-address-20261128-r5\\win-unpacked\\CampusCourseDesktop.exe",
+  "at": "2026-11-29T06:46:18.220Z",
+  "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.6-navigation-20261129-r1\\win-unpacked\\CampusCourseDesktop.exe",
   "isolatedVerification": true,
-  "finishedAt": "2026-11-28T15:10:37.685Z",
+  "finishedAt": "2026-11-29T06:46:22.792Z",
   "temporaryProfileCleaned": true,
   "environment": {
     "packaged": true,
