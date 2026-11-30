@@ -11,7 +11,7 @@ interface PlaybackEvents { progress(interval: StudyInterval): void; chapterEnded
 export class TaskEngine {
  private enabled = new Set<PlatformId>(); private busy = new Set<PlatformId>(); private last = new Map<string, Observation>(); private failures = new Map<string, number>(); private uncertain = new Map<string, number>(); private settlingUntil = new Map<string, number>(); private transitioning = new Set<PlatformId>();
  private waitingForManualPlay = new Set<string>()
- constructor(private repo: Repository, private runtime: PlaybackRuntime, private changed: ()=>void, private notify: (notice: Notice)=>void, private clock: ()=>number = Date.now, private events?: PlaybackEvents) {}
+ constructor(private repo: Repository, private runtime: PlaybackRuntime, private changed: ()=>void, private notify: (notice: Notice)=>void, private clock: ()=>number = Date.now, private events?: PlaybackEvents, private elapsedClock: ()=>number = ()=>performance.now()) {}
  private save(t: Task): void { t.updatedAt=this.clock(); this.repo.saveTask(t); this.changed() }
  private notice(title: string, body: string): void { const n:Notice={id:randomUUID(),level:'warning',title,body,createdAt:this.clock(),read:false}; this.repo.saveNotice(n);this.notify(n);this.changed() }
  private forget(id:string):void {this.last.delete(id);this.failures.delete(id);this.uncertain.delete(id);this.settlingUntil.delete(id)}
@@ -19,8 +19,8 @@ export class TaskEngine {
  private current(t: Task): Task | undefined { return this.repo.tasks().find(x=>x.id===t.id&&x.generation===t.generation&&x.status==='running') }
  private waiting(t:Task):boolean {return t.status==='attention'&&this.waitingForManualPlay.has(t.id)}
  private matchesObservation(t:Task,obs:Observation):boolean {
-  const age=this.clock()-obs.observedAt
-  return t.id===obs.taskId&&t.accountId===obs.accountId&&t.generation===obs.generation&&t.chapters[t.chapterIndex]?.id===obs.chapterId&&Number.isFinite(age)&&age>=-1000&&age<=15000
+  const age=this.elapsedClock()-obs.observedMonotonicAt
+  return Number.isFinite(obs.observedAt)&&Number.isFinite(obs.observedMonotonicAt)&&obs.observedMonotonicAt>=0&&t.id===obs.taskId&&t.accountId===obs.accountId&&t.generation===obs.generation&&t.chapters[t.chapterIndex]?.id===obs.chapterId&&Number.isFinite(age)&&age>=-1000&&age<=15000
  }
  private validMediaTime(obs:Observation):boolean {return Number.isFinite(obs.currentTime)&&Number.isFinite(obs.duration)&&obs.currentTime>=0&&obs.duration>=0}
  restore(): void { for(const t of this.repo.tasks())if(t.status==='running'){t.status='recoverable';t.playbackState='unknown';t.reason='应用上次运行已中断，请确认恢复并重新核对平台状态。';t.generation++;this.repo.saveTask(t)} }
@@ -58,7 +58,7 @@ export class TaskEngine {
    if(first.state==='ended')throw new Error('当前章节已经显示结束，请先在平台核对完成状态并重新读取课程，不会直接沿用旧进度推进。')
    if(first.state==='unknown')throw new Error('无法确认播放器，请在工作台检查页面后重试。')
    await this.runtime.play(task);if(!this.current(task))return
-   this.settlingUntil.set(task.id,this.clock()+12000)
+   this.settlingUntil.set(task.id,this.elapsedClock()+12000)
   }catch(error){if(this.current(task))await this.attention(task,error instanceof Error?error.message:'启动失败，请检查平台页面。',error instanceof ManualPlaybackRequired)}
   finally {this.transitioning.delete(task.platform);await this.next(task.platform)}
  }
@@ -90,7 +90,7 @@ export class TaskEngine {
    }
    this.enabled.add(task.platform);this.forget(id)
    current.status='running';current.reason=null;this.save(current)
-   this.settlingUntil.set(id,this.clock()+12000)
+   this.settlingUntil.set(id,this.elapsedClock()+12000)
    await this.accept(observed)
   } finally {
    this.waitingForManualPlay.delete(id);this.transitioning.delete(task.platform);await this.next(task.platform)
@@ -136,16 +136,16 @@ export class TaskEngine {
  async accept(obs: Observation): Promise<void> {
   const t=this.repo.tasks().find(t=>t.status==='running'&&this.matchesObservation(t,obs))
   if(!t)return
-  const previous=this.last.get(t.id);if(previous&&obs.observedAt<=previous.observedAt)return
+  const previous=this.last.get(t.id);if(previous&&obs.observedMonotonicAt<=previous.observedMonotonicAt)return
   if(obs.issue){await this.attention(t,obs.issue);return}
   if(!this.validMediaTime(obs)){await this.attention(t,'播放器返回的时间不可靠，请人工检查。');return}
   if(obs.state==='ended'&&(obs.duration<=0||Math.abs(obs.currentTime-obs.duration)>1)){await this.attention(t,'播放结束状态与时长不一致，请人工核对，任务未自动推进。');return}
   if(previous?.state==='playing'&&['playing','ended'].includes(obs.state)){
-   const wall=obs.observedAt-previous.observedAt;const media=(obs.currentTime-previous.currentTime)*1000
-   // Polling gaps, seeking and stalled media are not counted as study time.
-   if(wall>0&&wall<=10000&&media>0&&media<=wall*1.5+500){
-    const interval={taskId:t.id,platform:t.platform,start:obs.observedAt-Math.min(wall,media),end:obs.observedAt}
-    this.repo.addInterval(interval);this.events?.progress(interval)
+   const elapsed=obs.observedMonotonicAt-previous.observedMonotonicAt,wallElapsed=obs.observedAt-previous.observedAt;const media=(obs.currentTime-previous.currentTime)*1000
+   // Large wall-clock jumps, polling gaps, seeking and stalled media are not counted as study time.
+   if(elapsed>0&&elapsed<=10000&&wallElapsed>0&&wallElapsed<=10000&&Math.abs(wallElapsed-elapsed)<=1000&&media>0&&media<=elapsed*1.5+500){
+    const interval={taskId:t.id,platform:t.platform,start:obs.observedAt-Math.min(elapsed,wallElapsed,media),end:obs.observedAt}
+    if(interval.start<interval.end){this.repo.addInterval(interval);this.events?.progress(interval)}
    }
   }
   this.last.set(t.id,obs);t.playbackState=obs.state;t.observedAt=obs.observedAt;t.currentTime=obs.currentTime;t.duration=obs.duration;t.platformCompletion=obs.completion
@@ -159,12 +159,12 @@ export class TaskEngine {
    }else if(obs.state==='playing') {
    this.save(t)
    if(!previous||obs.currentTime>previous.currentTime+0.02)this.uncertain.delete(t.id)
-   else {const since=this.uncertain.get(t.id)??this.clock();this.uncertain.set(t.id,since);if(this.clock()-since>=20000)await this.attention(t,'播放时间持续没有前进，请检查网络或恢复窗口后继续。')}
+   else {const since=this.uncertain.get(t.id)??this.elapsedClock();this.uncertain.set(t.id,since);if(this.elapsedClock()-since>=20000)await this.attention(t,'播放时间持续没有前进，请检查网络或恢复窗口后继续。')}
   }
   else {
-   this.save(t);if(this.clock()<(this.settlingUntil.get(t.id)??0))return
-   const since=this.uncertain.get(t.id)??this.clock();this.uncertain.set(t.id,since)
-   if(this.clock()-since>=12000)await this.attention(t,obs.state==='paused'?'播放已停止，请检查原页与网络后确认恢复。':'持续无法确认播放，请检查网络、播放器或页面变化。')
+   this.save(t);if(this.elapsedClock()<(this.settlingUntil.get(t.id)??0))return
+   const since=this.uncertain.get(t.id)??this.elapsedClock();this.uncertain.set(t.id,since)
+   if(this.elapsedClock()-since>=12000)await this.attention(t,obs.state==='paused'?'播放已停止，请检查原页与网络后确认恢复。':'持续无法确认播放，请检查网络、播放器或页面变化。')
   }
  }
 }

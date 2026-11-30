@@ -180,6 +180,6 @@ export class PlatformAdapter {
   if(active.some(p=>!matchesChapter(p))&&!issue)issue='当前播放器对应的章节发生变化，请重新读取章节，未自动推进任务。'
   if(!active.length&&chapter.target&&chapter.url===chapter.target.frameUrl&&!issue)issue='无法核对播放器与所选章节的对应关系，请在平台人工确认。'
   const completion=active.length===1&&matchesChapter(active[0])?active[0].completion:'unknown'
-  return {taskId:task.id,accountId:task.accountId,chapterId:chapter.id,generation:task.generation,observedAt:Date.now(),state:current?.media?.state??'unknown',currentTime:current?.media?.currentTime??0,duration:current?.media?.duration??0,completion,issue,url:contents.getURL()}
+  return {taskId:task.id,accountId:task.accountId,chapterId:chapter.id,generation:task.generation,observedAt:Date.now(),observedMonotonicAt:performance.now(),state:current?.media?.state??'unknown',currentTime:current?.media?.currentTime??0,duration:current?.media?.duration??0,completion,issue,url:contents.getURL()}
  }
 }

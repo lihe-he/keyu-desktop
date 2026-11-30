@@ -395,7 +395,7 @@ export class BrowserRuntime implements PlaybackRuntime {
    granted=true;this.permitMedia(entry,true,offer.target.frame===contents.mainFrame);this.changed()
    for (;;) {
     await delay(750,undefined,{signal})
-    const observed=await read(),elapsed=observed.observedAt-previous.observedAt,progress=observed.currentTime-previous.currentTime
+    const observed=await read(),elapsed=observed.observedMonotonicAt-previous.observedMonotonicAt,progress=observed.currentTime-previous.currentTime
     if(previous.state==='playing'&&observed.state==='playing'&&elapsed>0&&elapsed<=4000&&progress>0.04&&progress*1000<=elapsed*1.5+500){
      accepted=true;entry.manualPlayback=undefined;this.changed();return observed
     }

@@ -26,9 +26,9 @@ describe('stability observations', () => {
  })
 
  it('records engine-confirmed progress and all chapter endings without exposing local identifiers',async()=>{
-  const repo=new MemoryRepository(),runtime=new FakeRuntime(()=>now)
+  const repo=new MemoryRepository(),runtime=new FakeRuntime(()=>now,()=>mono)
   const course={...makeCourse(),title:'private course name'}
-  const engine=new TaskEngine(repo,runtime,()=>{stats.tasks=repo.tasks()},()=>{},()=>now,record)
+  const engine=new TaskEngine(repo,runtime,()=>{stats.tasks=repo.tasks()},()=>{},()=>now,record,()=>mono)
   const task=engine.add(course,makeChapters(course),[])
   await engine.start(course.platform)
   runtime.time=2;await engine.tick();advance(350)

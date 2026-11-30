@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } fr
 import { session, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import { BrowserRuntime } from '../../src/main/runtime'
 import { PageActionTimeoutError, PlatformAdapter } from '../../src/main/adapters/adapter'
+import { ManualPlaybackRequired } from '../../src/main/core/playback'
 import type { PageProbe } from '../../src/main/adapters/types'
 import type { Account, Chapter, Course, Observation, Task } from '../../src/shared/contracts'
 
@@ -45,11 +46,11 @@ beforeEach(()=>{
  vi.useFakeTimers();vi.clearAllMocks()
  vi.mocked(session.fromPartition).mockImplementation(()=>Object.assign(new EventEmitter(),{setPermissionCheckHandler:vi.fn(),setPermissionRequestHandler:vi.fn(),webRequest:{onBeforeRequest:vi.fn()}}) as unknown as Session)
  vi.mocked(WebContentsView).mockImplementation(function(){return {webContents:new FakeContents(),setVisible:vi.fn(),setBounds:vi.fn()} as unknown as WebContentsView})
- const window={contentView:{addChildView:vi.fn(),removeChildView:vi.fn()}} as unknown as BrowserWindow
+ const window={contentView:{addChildView:vi.fn(),removeChildView:vi.fn()},getContentSize:()=>[800,600],isMinimized:()=>false,isVisible:()=>true} as unknown as BrowserWindow
  runtime=new BrowserRuntime(window,()=>account,vi.fn(),vi.fn<(message:string)=>void>())
  read=vi.spyOn(PlatformAdapter.prototype,'read').mockResolvedValue([probe([freshChapter()])])
  openChapter=vi.spyOn(PlatformAdapter.prototype,'openChapter').mockResolvedValue(undefined)
- observation=vi.spyOn(PlatformAdapter.prototype,'observation').mockResolvedValue({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:0,state:'paused',currentTime:0,duration:1,completion:'unknown',issue:null,url:chapterUrl} satisfies Observation)
+ observation=vi.spyOn(PlatformAdapter.prototype,'observation').mockResolvedValue({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:0,observedMonotonicAt:0,state:'paused',currentTime:0,duration:1,completion:'unknown',issue:null,url:chapterUrl} satisfies Observation)
 })
 afterEach(()=>{runtime.closeAll();vi.restoreAllMocks();vi.useRealTimers()})
 
@@ -236,7 +237,7 @@ describe('observation document ownership',()=>{
  it.each(['different-page','same-url-reload','child-frame'] as const)('rejects a late player result after %s navigation',async navigation=>{
   await openBoundCourse()
   await runtime.open(task,chapter)
-  const contents=contentsFor(),oldObservation={taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl} satisfies Observation
+  const contents=contentsFor(),oldObservation={taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,observedMonotonicAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl} satisfies Observation
   let completeRead!:(value:Observation)=>void
   observation.mockReturnValueOnce(new Promise(resolve=>{completeRead=resolve}))
   const result=resultOf(runtime.observe(task).then(()=>{}))
@@ -254,7 +255,7 @@ describe('observation document ownership',()=>{
   observation.mockReturnValueOnce(new Promise(resolve=>{completeRead=resolve}))
   const result=resultOf(runtime.observe(task).then(()=>{}))
   runtime.close(task.platform,task.id)
-  completeRead({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl})
+  completeRead({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,observedMonotonicAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl})
   expect(await result).toBeInstanceOf(Error)
  })
 
@@ -282,5 +283,30 @@ describe('observation document ownership',()=>{
   expect((await result)?.message).toContain('变化')
   expect(contents.loadURL).toHaveBeenCalledTimes(1)
   expect(openChapter).not.toHaveBeenCalled();expect(observation).not.toHaveBeenCalled()
+ })
+})
+
+describe('manual playback observation clock',()=>{
+ it('requires monotonic media progress even if the wall clock moves backward',async()=>{
+  const contents=await openBoundCourse(),target={frame:contents.mainFrame as never,url:chapterUrl}
+  vi.spyOn(PlatformAdapter.prototype,'play').mockImplementation(async(_contents,_task,onTarget)=>{onTarget(target);throw new ManualPlaybackRequired()})
+  vi.spyOn(PlatformAdapter.prototype,'pause').mockResolvedValue(undefined)
+  await runtime.open(task,chapter);await expect(runtime.play(task)).rejects.toBeInstanceOf(ManualPlaybackRequired)
+  await runtime.pause(task,true);runtime.show(task.platform,{x:0,y:0,width:800,height:600})
+  vi.useRealTimers()
+  const wall=Date.now(),monotonic=performance.now(),observationAt=(observedAt:number,observedMonotonicAt:number,state:Observation['state'],currentTime:number):Observation=>({taskId:task.id,accountId:task.accountId,chapterId:chapter.id,generation:task.generation,observedAt,observedMonotonicAt,state,currentTime,duration:10,completion:'unknown',issue:null,url:chapterUrl})
+  let release!:(value:Observation)=>void
+  const manual=vi.spyOn(PlatformAdapter.prototype,'manualObservation')
+   .mockResolvedValueOnce(observationAt(wall,monotonic,'paused',1))
+   .mockResolvedValueOnce(observationAt(wall-60000,monotonic,'playing',1.1))
+   .mockReturnValueOnce(new Promise(resolve=>{release=resolve}))
+  const waiting=runtime.waitForManualPlay(task)
+  const waitForReads=async(count:number)=>{for(let attempt=0;attempt<50&&manual.mock.calls.length<count;attempt++)await new Promise(resolve=>setTimeout(resolve,50))}
+  await waitForReads(2)
+  expect(manual).toHaveBeenCalledTimes(2)
+  let settled=false;void waiting.then(()=>{settled=true});await flush();expect(settled).toBe(false)
+  await waitForReads(3);expect(settled).toBe(false)
+  release(observationAt(wall-60000,monotonic+750,'playing',1.2))
+  expect(await waiting).toMatchObject({state:'playing',observedAt:wall-60000,observedMonotonicAt:monotonic+750})
  })
 })
