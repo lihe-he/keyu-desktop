@@ -1,5 +1,7 @@
 {
   "passed": true,
+  "retained": false,
+  "note": "Historical evidence only: the executable and candidate directory were deleted on 2026-11-30 to reclaim disk space.",
   "at": "2026-11-30T07:36:54.065Z",
   "executablePath": "D:\\Projects\\web项目\\campus-course-desktop\\release\\candidate-0.1.6-page-source-20261130-r1\\win-unpacked\\CampusCourseDesktop.exe",
   "isolatedVerification": true,
