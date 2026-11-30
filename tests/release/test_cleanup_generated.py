@@ -1,4 +1,5 @@
 """Sandboxed regression tests for generated-file cleanup on Windows."""
+import json
 import os
 from pathlib import Path
 import shutil
@@ -42,6 +43,15 @@ class CleanupGenerated(unittest.TestCase):
             directory = self.root / name
             directory.mkdir()
             (directory / filename).write_text(name, encoding='utf-8')
+        (self.root / 'reports').mkdir()
+        self.report_path = self.root / 'reports/manual-acceptance-candidate.json'
+        self.report_path.write_text(
+            '{"candidateKind":"development-candidate","candidate":"candidate-discard",'
+            '"sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",'
+            '"unpackedDirectory":"release/candidate-discard/win-unpacked",'
+            '"portableExecutableSha256":"' + ('a' * 64) + '","appAsarSha256":"' + ('b' * 64) + '"}',
+            encoding='utf-8',
+        )
 
     def run_cleanup(self, *arguments):
         return subprocess.run(
@@ -76,6 +86,7 @@ class CleanupGenerated(unittest.TestCase):
         self.assertTrue((self.root / 'src/sentinel.ts').is_file())
         self.assertTrue((self.root / '.git/sentinel').is_file())
         self.assertTrue((self.root / 'node_modules/sentinel').is_file())
+        self.assertEqual(json.loads(self.report_path.read_text(encoding='utf-8'))['candidateKind'], 'development-candidate')
 
     def test_removes_only_generated_paths_and_preserves_selected_candidate(self):
         result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep')
@@ -90,6 +101,11 @@ class CleanupGenerated(unittest.TestCase):
         self.assertEqual((self.root / 'src/sentinel.ts').read_text(encoding='utf-8'), 'src')
         self.assertEqual((self.root / '.git/sentinel').read_text(encoding='utf-8'), '.git')
         self.assertEqual((self.root / 'node_modules/sentinel').read_text(encoding='utf-8'), 'node_modules')
+        report = json.loads(self.report_path.read_text(encoding='utf-8-sig'))
+        self.assertEqual(report['candidateKind'], 'not-retained')
+        self.assertIsNone(report['candidate'])
+        self.assertIsNone(report['unpackedDirectory'])
+        self.assertFalse(report['retained'])
 
     def test_full_cleanup_removes_empty_release_root_only(self):
         result = self.run_cleanup()

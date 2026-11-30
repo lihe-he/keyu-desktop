@@ -121,6 +121,70 @@ if ($releaseExists) {
     }
 }
 
+function Invalidate-DeletedCandidateReport {
+    [CmdletBinding(SupportsShouldProcess = $true)]
+    param(
+        [Parameter(Mandatory = $true)][System.Collections.Generic.List[string]]$DeletedPaths,
+        [Parameter(Mandatory = $true)][string]$ProjectRoot
+    )
+
+    $reportPath = Join-Path $ProjectRoot 'reports\manual-acceptance-candidate.json'
+    if (-not (Test-Path -LiteralPath $reportPath -PathType Leaf)) {
+        return
+    }
+    Assert-NoReparsePoint $reportPath
+
+    $report = Get-Content -LiteralPath $reportPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ($report.PSObject.Properties.Name -notcontains 'candidateKind' -or
+        $report.candidateKind -cne 'development-candidate' -or
+        $report.PSObject.Properties.Name -notcontains 'unpackedDirectory' -or
+        [string]::IsNullOrWhiteSpace([string]$report.unpackedDirectory)) {
+        return
+    }
+
+    $candidatePath = Resolve-FullPath (Join-Path $ProjectRoot ([string]$report.unpackedDirectory))
+    $candidateDeleted = $false
+    foreach ($deletedPath in $DeletedPaths) {
+        $deletedPrefix = $deletedPath.TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
+        if ($candidatePath -eq $deletedPath -or $candidatePath.StartsWith($deletedPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+            $candidateDeleted = $true
+            break
+        }
+    }
+    if (-not $candidateDeleted) {
+        return
+    }
+
+    function Set-ReportProperty {
+        param(
+            [Parameter(Mandatory = $true)][object]$Target,
+            [Parameter(Mandatory = $true)][string]$Name,
+            [AllowNull()][object]$Value
+        )
+
+        if ($Target.PSObject.Properties.Name -contains $Name) {
+            $Target.$Name = $Value
+        } else {
+            $Target | Add-Member -NotePropertyName $Name -NotePropertyValue $Value
+        }
+    }
+    Set-ReportProperty $report 'candidateKind' 'not-retained'
+    foreach ($name in @('candidate', 'sourceCommit', 'unpackedDirectory', 'installerPath', 'portableExecutableSha256', 'appAsarSha256', 'installerSha256')) {
+        Set-ReportProperty $report $name $null
+    }
+    Set-ReportProperty $report 'checkedAt' ([DateTime]::UtcNow.ToString('o'))
+    Set-ReportProperty $report 'retained' $false
+    $message = 'The portable candidate was deleted by cleanup; build a new candidate deliberately before local acceptance.'
+    Set-ReportProperty $report 'note' $message
+
+    if ($PSCmdlet.ShouldProcess($reportPath, '标记已删除的免安装候选')) {
+        $report | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $reportPath -Encoding UTF8
+        Write-Output "已标记候选索引：$reportPath"
+    }
+}
+
+Invalidate-DeletedCandidateReport -DeletedPaths $deletionPaths -ProjectRoot $projectRoot
+
 foreach ($path in $deletionPaths) {
     if ($PSCmdlet.ShouldProcess($path, "删除可重建产物")) {
         Remove-Item -LiteralPath $path -Recurse -Force
