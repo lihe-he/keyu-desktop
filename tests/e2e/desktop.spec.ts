@@ -1,10 +1,11 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
 import type { Command, Snapshot, Task } from '../../src/shared/contracts'
 import { platformOf } from '../../src/shared/platforms'
+import { createTestDataDirectory, removeTestDataDirectory } from './test-data'
 // Defer database-backed main-process inspection to the event loop. Inspector evaluation
 // can otherwise interrupt a synchronous SQLite query and attempt to re-enter it.
 let app:ElectronApplication,page:Page,data:string
@@ -12,8 +13,8 @@ const env=()=>{const e:NodeJS.ProcessEnv={...process.env,CAMPUS_TEST_MODE:'1',CA
 async function launch(){app=await electron.launch({args:['.'],env:env()});page=await app.firstWindow();await page.waitForFunction(()=>!!window.campus);return page}
 async function command(c:Command):Promise<any>{const r=await page.evaluate(c=>window.campus.command(c),c);if(!r.ok)throw new Error(r.error);return r.data}
 async function snapshot():Promise<Snapshot>{return page.evaluate(async()=>{const r=await window.campus.snapshot();if(!r.ok)throw Error(r.error);return r.data})}
-test.beforeEach(async()=>{await mkdir('.test-data',{recursive:true});data=await mkdtemp(join(process.cwd(),'.test-data','e2e-'));await launch()})
-test.afterEach(async()=>{await app?.close()})
+test.beforeEach(async()=>{data=await createTestDataDirectory('e2e');await launch()})
+test.afterEach(async()=>{await app?.close();if(data){const ownedDirectory=data;data='';await removeTestDataDirectory(ownedDirectory)}})
 
 test('AI study assistant routes all four protocols and keeps their keys isolated across restarts',async({},testInfo)=>{
  const requests:{path:string|undefined;authorization:string|undefined;apiKey:unknown;version:unknown;cookie:string|undefined;body:any}[]=[]

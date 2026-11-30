@@ -11,8 +11,9 @@ const root = path.resolve(__dirname, '..');
 const version = require('../package.json').version;
 const target = path.join(root, '.test-data', 'install-' + Date.now());
 const exe = path.join(target, 'CampusCourseDesktop.exe');
-const report = { kind: 'developer-host-NOT-clean-Windows-acceptance', at: new Date().toISOString(), passed: false };
+const report = { kind: 'developer-host-NOT-clean-Windows-acceptance', at: new Date().toISOString(), passed: false, testInstallDirectory: path.relative(root, target).split(path.sep).join('/') };
 const delay = ms => new Promise(r => setTimeout(r, ms));
+let profilePrepared = false, profileCleaned = false;
 async function exists(file) { try { await fs.access(file); return true; } catch { return false; } }
 function installations() {
  const script = "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue'; $items=@(); foreach($root in @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall')){foreach($key in Get-ChildItem -LiteralPath $root){$p=Get-ItemProperty -LiteralPath $key.PSPath;if($p.DisplayName -like '*网课助手*' -or $p.InstallLocation -like '*CampusCourseDesktop*'){$items+=@{name=$p.DisplayName;location=$p.InstallLocation}}}};ConvertTo-Json -InputObject @($items) -Compress";
@@ -53,6 +54,7 @@ async function inApp(work) {
  assert.equal(await exists(target), false, 'Target must be new.');
  assert(path.relative(path.join(root, '.test-data'), target).startsWith('install-'));
  await assertInstallerUnchanged(inputs.initial);
+ await profile.prepare(); profilePrepared = true;
  await run(initialInstaller, ['/S', '/D=' + target]);
  assert(await exists(exe), 'Installed executable missing');
  report.installed = true;
@@ -103,9 +105,19 @@ async function inApp(work) {
  assert(await exists(dataFile), 'Uninstall unexpectedly removed app data');
  await assertInstallerUnchanged(inputs.current);
  report.uninstalled = true; report.uninstallPreservesData = true; report.isolatedVerification = true; report.passed = true;
+ profile.markProcessExited(); await profile.cleanup(); profileCleaned = true; report.temporaryProfileCleaned = true;
  await fs.writeFile(path.join(root, 'reports/install-smoke.json'), JSON.stringify(report, null, 2));
  console.log('Install, installed launch, same-version reinstall and uninstall checks passed. Isolated data preserved. Cross-version upgrade tested: ' + report.crossVersionUpgradePreservesData);
 })().catch(async error => {
- report.passed = false; report.error = String(error); await fs.writeFile(path.join(root, 'reports/install-smoke.json'), JSON.stringify(report, null, 2));
+ report.passed = false; report.error = String(error);
+ report.temporaryProfileCleaned = profileCleaned;
+ if (profilePrepared || error.cleanupError) {
+  report.temporaryProfilePath = path.join('%TEMP%', 'CampusCourseDesktop-verification', profile.id);
+  report.temporaryProfileStatus = error.cleanupError ? 'cleanup-failed-inspect-if-present' : 'retained-after-failure';
+ }
+ if (error.cleanupError) report.cleanupError = String(error.cleanupError);
+ else if (!profilePrepared) report.temporaryProfileStatus = 'not-created';
+ report.manualRecoveryHint = '失败后不会自动继续卸载、删除安装目录或回滚注册表；此时可能已完成部分安装操作。请检查报告中的 testInstallDirectory 和临时配置目录，确认测试进程退出后再手动恢复。';
+ await fs.writeFile(path.join(root, 'reports/install-smoke.json'), JSON.stringify(report, null, 2));
  console.error(error); process.exitCode = 1;
 });

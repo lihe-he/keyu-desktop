@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRequire } from 'node:module'
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, lstat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { verificationProfilePath } from '../../src/main/core/verification-profile'
 
 const require = createRequire(import.meta.url)
+const fsPromises = require('node:fs/promises')
 const { verificationProfile } = require('../../scripts/verification-profile.cjs') as { verificationProfile: (options?: { id?: string; tempDirectory?: string }) => any }
 const temporaryRoots: string[] = []
 
@@ -16,6 +17,7 @@ async function temporaryRoot() {
 }
 
 afterEach(async () => {
+ vi.restoreAllMocks()
  await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
@@ -62,6 +64,18 @@ describe('one-time packaged verification profiles',()=>{
   await expect(readFile(join(profile.directory,'.keyu-verification-profile.json'),'utf8')).resolves.toContain(id)
   profile.markProcessExited()
   await profile.cleanup()
+ })
+
+ it('removes only the newly-created directory when its ownership marker cannot be written', async () => {
+  const tempDirectory = await temporaryRoot()
+  const profile = verificationProfile({ id, tempDirectory })
+  const root = join(tempDirectory, 'CampusCourseDesktop-verification')
+  vi.spyOn(fsPromises, 'writeFile').mockRejectedValueOnce(new Error('disk full'))
+
+  await expect(profile.prepare()).rejects.toThrow('disk full')
+
+  await expect(lstat(profile.directory)).rejects.toMatchObject({ code: 'ENOENT' })
+  await expect(lstat(root)).rejects.toMatchObject({ code: 'ENOENT' })
  })
 
  it('retains a profile if its ownership marker has changed',async()=>{

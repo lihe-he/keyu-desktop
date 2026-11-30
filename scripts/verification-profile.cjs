@@ -53,8 +53,24 @@ function verificationProfile(options = {}) {
    await fs.mkdir(root, { recursive: true });
    await assertRegularDirectory(root);
    await fs.mkdir(directory);
-   await fs.writeFile(markerPath, JSON.stringify({ application: 'keyu-desktop', id, ownerToken }), { flag: 'wx' });
-   prepared = true;
+   try {
+    await fs.writeFile(markerPath, JSON.stringify({ application: 'keyu-desktop', id, ownerToken }), { flag: 'wx' });
+    prepared = true;
+   } catch (error) {
+    try {
+     await assertRegularDirectory(root);
+     await assertRegularDirectory(directory);
+     const [realRoot, realDirectory] = await Promise.all([fs.realpath(root), fs.realpath(directory)]);
+     assert.equal(path.dirname(realDirectory), realRoot, 'Refusing to remove a partially-created profile outside the verification root.');
+     assert.equal(path.basename(realDirectory), id, 'Refusing to remove a partially-created profile with an unexpected ID.');
+     await assertNoReparsePoints(directory);
+     await fs.rm(directory, { recursive: true, force: false, maxRetries: 3, retryDelay: 100 });
+     await removeEmptyRoot(root, tempDirectory);
+    } catch (cleanupError) {
+     error.cleanupError = cleanupError;
+    }
+    throw error;
+   }
   },
   async verify(app) {
    const paths = await app.evaluate(({ app }) => ({ actual: app.getPath('userData'), temp: app.getPath('temp') }));
