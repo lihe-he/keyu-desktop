@@ -24,10 +24,12 @@ const c={id:'c',accountId:'a',platform:'chaoxing',title:'课程',url:'https://i.
 store.saveCourses([c])
 const t={id:'t',accountId:'a',platform:'chaoxing',courseId:'c',status:'finished',position:1,createdAt:1}
 store.saveTask(t);store.addInterval({taskId:'t',platform:'chaoxing',start:1,end:5});store.saveSettings({...store.settings(),muteAll:true});store.saveNotice({id:'n',createdAt:2,read:false,body:'test',title:'test',level:'info'});store.readNotices()
-store.addInterval({taskId:'t',platform:'chaoxing',start:100,end:999});store.addInterval({taskId:'t',platform:'chaoxing',start:900,end:1000});store.addInterval({taskId:'t',platform:'chaoxing',start:999,end:1001});store.addInterval({taskId:'t',platform:'chaoxing',start:1000,end:1002});store.pruneIntervalsBefore(1000);store.addInterval({taskId:'t',platform:'chaoxing',start:1002,end:1003});store.pruneIntervalsBefore(Infinity)
+ store.addInterval({taskId:'t',platform:'chaoxing',start:100,end:999});store.addInterval({taskId:'t',platform:'chaoxing',start:900,end:1000});store.addInterval({taskId:'t',platform:'chaoxing',start:999,end:1001});store.addInterval({taskId:'t',platform:'chaoxing',start:1000,end:1002});store.pruneIntervalsBefore(1000);store.addInterval({taskId:'t',platform:'chaoxing',start:1002,end:1003});store.pruneIntervalsBefore(Infinity)
+ store.log('task-added',{taskId:'task-secret',platform:'chaoxing',title:'private course title',url:'https://example.test/?token=private'});const writtenLogs=JSON.stringify(store.logs())
 let fk=false;try{store.saveCourses([{...c,id:'bad',accountId:'missing'}])}catch{fk=true}
 store.close();store=new Store(file)
-const out={reopen:{accounts:store.accounts().length,courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(1000).length,mute:store.settings().muteAll,read:store.notices()[0].read},pruned:store.intervals(0).map(i=>[i.start,i.end]),fk}
+ const logDb=new Database(file);logDb.prepare('INSERT INTO logs(created_at,event,payload) VALUES(?,?,?)').run(3,'bad event',JSON.stringify({taskId:'old-secret',title:'old private title',url:'https://example.test/?password=private'}));logDb.close();const readLogs=JSON.stringify(store.logs())
+ const out={reopen:{accounts:store.accounts().length,courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(1000).length,mute:store.settings().muteAll,read:store.notices()[0].read},pruned:store.intervals(0).map(i=>[i.start,i.end]),fk,logSafe:{write:!writtenLogs.includes('task-secret')&&!writtenLogs.includes('private course title')&&!writtenLogs.includes('private'),read:!readLogs.includes('old-secret')&&!readLogs.includes('old private title')&&!readLogs.includes('private'),event:readLogs.includes('unknown')}}
 store.removeAccount('a');out.cascade={accounts:store.accounts().map(a=>a.id),courses:store.courses().length,tasks:store.tasks().length,intervals:store.intervals(0).length}
 store.saveTask({...t,id:'hold',accountId:'b',status:'paused'});store.saveTask({...t,id:'done',accountId:'b'});store.clearHistory();out.clear={tasks:store.tasks().map(t=>t.id),notices:store.notices().length,accounts:store.accounts().length};store.close()
 const legacyFile=path.join(__dirname,'legacy.sqlite3')
@@ -53,6 +55,7 @@ it('migrates the SQLite schema to v1',()=>expect(result.version).toBe(1))
 it('reopens persisted accounts courses tasks intervals settings and notices',()=>expect(result.reopen).toEqual({accounts:2,courses:1,tasks:1,intervals:3,mute:true,read:true}))
 it('prunes ended intervals while preserving midnight-crossing, today, and invalid-cutoff intervals',()=>expect(result.pruned).toEqual([[999,1001],[1000,1002],[1002,1003]]))
 it('enforces account foreign keys',()=>expect(result.fk).toBe(true))
+it('sanitizes log payloads when writing and reading legacy rows',()=>expect(result.logSafe).toEqual({write:true,read:true,event:true}))
 it('deleting one account cascades only its own records',()=>expect(result.cascade).toEqual({accounts:['b'],courses:0,tasks:0,intervals:0}))
 it('clearing history preserves unfinished tasks and accounts',()=>expect(result.clear).toEqual({tasks:['hold'],notices:0,accounts:1}))
 it('removes temporary chapter context from legacy tasks and stored SQLite payloads',()=>{

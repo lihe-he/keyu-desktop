@@ -2,9 +2,9 @@ import Database from 'better-sqlite3'
 import { mkdirSync, copyFileSync, existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import type { Account, Course, Task, Settings, Notice, StudyInterval } from '../shared/contracts'
-import { defaultSettings } from '../shared/contracts'
+import { defaultSettings, platformIds } from '../shared/contracts'
 import { platformOf } from '../shared/platforms'
-import { chapterIdentityUrl, isPersistableCourseUrl } from './core/security'
+import { chapterIdentityUrl, fingerprint, isPersistableCourseUrl } from './core/security'
 import type { Repository } from './core/repository'
 export class Store implements Repository {
  private db: Database.Database
@@ -61,12 +61,26 @@ export class Store implements Repository {
  addInterval(i: StudyInterval): void { if(i.end>i.start)this.db.prepare('INSERT INTO intervals(task_id,platform,start,end) VALUES(?,?,?,?)').run(i.taskId,i.platform,i.start,i.end) }
  intervals(from: number): StudyInterval[] { return this.db.prepare('SELECT task_id as taskId,platform,start,end FROM intervals WHERE end>? ORDER BY start').all(from) as StudyInterval[] }
  pruneIntervalsBefore(cutoff: number): void { if(Number.isFinite(cutoff))this.db.prepare('DELETE FROM intervals WHERE end<=?').run(cutoff) }
+ private safeLogData(data: unknown): Record<string,unknown> {
+  if(!data||typeof data!=='object'||Array.isArray(data))return {}
+  const safe:Record<string,unknown>={}
+  for(const [key,value] of Object.entries(data as Record<string,unknown>)){
+   if((key==='taskId'||key==='accountId'||key==='courseId'||key.endsWith('Id'))&&typeof value==='string'){safe[key]=fingerprint(value);continue}
+   if(key==='platform'&&typeof value==='string'&&platformIds.includes(value as typeof platformIds[number])){safe[key]=value;continue}
+   if(typeof value==='number'&&Number.isFinite(value))safe[key]=value
+   else if(typeof value==='boolean'||value===null) safe[key]=value
+  }
+  return safe
+ }
+ private safeLogEvent(event: unknown): string { return typeof event==='string'&&/^[a-z][a-z0-9-]{0,63}$/.test(event)?event:'unknown' }
  log(event: string, data: Record<string,unknown>={}): void {
-  // Callers pass identifiers and enumerated event codes only, never page text or credentials.
-  this.db.prepare('INSERT INTO logs(created_at,event,payload) VALUES(?,?,?)').run(Date.now(),event,JSON.stringify(data))
+  this.db.prepare('INSERT INTO logs(created_at,event,payload) VALUES(?,?,?)').run(Date.now(),this.safeLogEvent(event),JSON.stringify(this.safeLogData(data)))
   this.db.exec('DELETE FROM logs WHERE id < (SELECT COALESCE(MAX(id),0)-2000 FROM logs)')
  }
- logs(): unknown[] { return this.db.prepare('SELECT created_at,event,payload FROM logs ORDER BY id DESC LIMIT 500').all() }
+ logs(): unknown[] {
+  const rows=this.db.prepare('SELECT created_at,event,payload FROM logs ORDER BY id DESC LIMIT 500').all() as {created_at:number;event:string;payload:string}[]
+  return rows.map(row=>{let data:unknown;try{data=JSON.parse(row.payload)}catch{data={}};return {created_at:row.created_at,event:this.safeLogEvent(row.event),payload:JSON.stringify(this.safeLogData(data))}})
+ }
  clearHistory(): void {
   this.db.transaction(()=>{ for(const t of this.tasks())if(['finished','cancelled'].includes(t.status))this.db.prepare('DELETE FROM tasks WHERE id=?').run(t.id); this.db.exec('DELETE FROM intervals; DELETE FROM notices; DELETE FROM logs;') })()
  }
