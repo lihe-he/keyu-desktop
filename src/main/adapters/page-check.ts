@@ -31,13 +31,14 @@ export function summarizePage(platform: PlatformId, frames: PageCheckFrames, pro
    if (identity) courses.add(identity)
   }
   chapterCandidates += probe.chapters.length
+  const probeUrl = chapterIdentityUrl(platform, probe.url)
   for (const chapter of probe.chapters) {
    const chapterUrl = chapterIdentityUrl(platform, chapter.url)
    if (chapter.target) {
     const frameUrl = chapterIdentityUrl(platform, chapter.target.frameUrl)
     if (chapterUrl === null) chapterAddress.rejectedChapterUrls++
-    if (frameUrl === null) chapterAddress.rejectedFrameUrls++
-    if (chapterUrl !== null && frameUrl !== null) usableChapters++
+    if (frameUrl === null || probeUrl === null || frameUrl !== probeUrl) chapterAddress.rejectedFrameUrls++
+    if (chapterUrl !== null && frameUrl !== null && frameUrl === probeUrl) usableChapters++
    } else {
     chapterAddress.noTarget++
     if (isPersistableCourseUrl(platform, chapter.url)) usableChapters++

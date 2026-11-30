@@ -69,6 +69,13 @@ describe('chapter identity and observation',()=>{
   expect(result).toMatchObject({status:'read',chapterCandidates:12,usableChapters:12,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},finding:null})
   expect(JSON.stringify(result)).not.toMatch(/synthetic-context|enc=/)
  })
+ it('rejects a chapter target whose source page differs from the probe page',()=>{
+  const source='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101'
+  const otherSource='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=202'
+  const candidate={...chapter(0),url:source,target:{...chapter(0).target!,frameUrl:otherSource}}
+  const result=summarizePage('chaoxing',{eligible:1,ignored:0},[{...probe(),url:source,chapters:[candidate]}])
+  expect(result).toMatchObject({chapterCandidates:1,usableChapters:0,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:1,noTarget:0},finding:'chapter-address'})
+ })
  it('resolves a stored safe frame identity to one live frame for native chapter controls',async()=>{
   const rawFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
   const mainFrame={url:'https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=101',detached:false,framesInSubtree:[] as unknown[]}
