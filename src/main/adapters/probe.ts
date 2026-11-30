@@ -39,7 +39,8 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
   }
   return false
  }
- const absolute=(raw: string|null): string => { if(!raw||/^(javascript:|#)/i.test(raw))return '';try{const u=new URL(raw,location.href);return u.protocol==='https:'?u.href:''}catch{return ''} }
+ const absolute=(raw: string|null): string => { if(!raw||/^(javascript:|#)/i.test(raw))return '';try{const u=new URL(raw,document.baseURI);return u.protocol==='https:'?u.href:''}catch{return ''} }
+ const safeChapterHref=(raw:string):boolean=>{if(!raw)return true;try{return new URL(raw,document.baseURI).protocol==='https:'}catch{return false}}
  const chapterControls=()=>{
   const candidates=new Map<Element,{el:Element;selector:string;index:number}>()
   const groups=new Set(recipe.chapterGroupSelectors.flatMap(selector=>Array.from(document.querySelectorAll(selector))))
@@ -72,7 +73,7 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
   const control=chapterControls().find(c=>c.selector===target.selector&&c.index===target.index)
   if(!control||chapterTitle(control.el)!==target.text||locked(control.el,control.context)||/测验|考试|作业|答题/.test(chapterTitle(control.el)))throw new Error('章节内容或解锁状态已改变，请刷新。')
   const raw=control.link?.getAttribute('href')||''
-  if(raw&&/^(javascript:|data:)/i.test(raw))throw new Error('此章节需要在平台页面手动打开。')
+  if(!safeChapterHref(raw))throw new Error('此章节需要在平台页面手动打开。')
   ;(control.el as HTMLElement).click()
  }
  const media=Array.from(document.querySelectorAll('video')).filter(visible) as HTMLVideoElement[]

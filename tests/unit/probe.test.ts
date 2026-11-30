@@ -5,7 +5,7 @@ import { recipes } from '../../src/main/adapters/recipes'
 import { platformIds } from '../../src/shared/contracts'
 function media(values:Record<string,unknown>={}){const v=document.createElement('video');document.body.append(v);for(const [k,value] of Object.entries({currentTime:3,duration:10,ended:false,paused:false,readyState:4,error:null,...values}))Object.defineProperty(v,k,{value,configurable:true});return v}
 beforeEach(()=>{document.body.innerHTML='';Object.defineProperty(document.body,'innerText',{configurable:true,get:()=>document.body.textContent});vi.spyOn(Element.prototype,'getBoundingClientRect').mockReturnValue({x:0,y:0,width:200,height:80,top:0,left:0,right:200,bottom:80,toJSON:()=>({})});vi.spyOn(HTMLMediaElement.prototype,'play').mockResolvedValue();vi.spyOn(HTMLMediaElement.prototype,'pause').mockImplementation(()=>{})})
-afterEach(()=>{Reflect.deleteProperty(document.body,'innerText');vi.restoreAllMocks()})
+afterEach(()=>{Reflect.deleteProperty(document.body,'innerText');document.head.innerHTML='';vi.restoreAllMocks()})
 // De-identified reconstruction of the accessible course-list structure observed
 // on the user's page, not a saved page or a claim of real-course acceptance.
 function personalCourses(){document.body.innerHTML=`<nav>我学的课 我教的课</nav><ul id="courseList">
@@ -88,6 +88,27 @@ it('detects locked and assessment chapters separately',async()=>{document.body.i
 it('only explicit completion is complete',async()=>{document.body.innerHTML='<a class="chapter_item" aria-current="true" title="未完成">视频</a>';expect((await probeDocument(recipes.chaoxing)).completion).toBe('incomplete');document.querySelector('a')!.setAttribute('title','已完成');expect((await probeDocument(recipes.chaoxing)).completion).toBe('complete')})
 it('refuses stale click targets',async()=>{document.body.innerHTML='<a class="chapter_item">changed</a>';await expect(probeDocument(recipes.chaoxing,'click',{selector:'.chapter_item',text:'original',index:0,frameUrl:location.href})).rejects.toThrow('改变')})
 it('refuses JavaScript chapter links',async()=>{document.body.innerHTML='<a class="chapter_item" href="javascript:alert(1)">视频</a>';await expect(probeDocument(recipes.chaoxing,'click',{selector:'.chapter_item',text:'视频',index:0,frameUrl:location.href})).rejects.toThrow('手动')})
+it.each([' javascript:alert(1)','java\tscript:alert(1)','java\nscript:alert(1)',' data:text/plain,payload'])('refuses unsafe chapter URLs after browser URL normalization: %j',async href=>{
+ const link=document.createElement('a');link.className='chapter_item';link.setAttribute('href',href);link.textContent='视频';document.body.append(link)
+ const chapter=(await probeDocument(recipes.chaoxing)).chapters[0],click=vi.spyOn(link,'click').mockImplementation(()=>{})
+ await expect(probeDocument(recipes.chaoxing,'click',chapter.target)).rejects.toThrow('手动')
+ expect(click).not.toHaveBeenCalled()
+})
+it('allows an HTTPS chapter link after URL normalization',async()=>{
+ document.body.innerHTML='<a class="chapter_item" href="https://mooc1-2.chaoxing.com/knowledge/cards?chapterId=1">视频</a>'
+ const chapter=(await probeDocument(recipes.chaoxing)).chapters[0],click=vi.spyOn(document.querySelector('a')!,'click').mockImplementation(()=>{})
+ await probeDocument(recipes.chaoxing,'click',chapter.target)
+ expect(click).toHaveBeenCalledOnce()
+})
+it('resolves relative chapter links using the document base URL',async()=>{
+ document.head.innerHTML='<base href="https://mooc1-2.chaoxing.com/course/">'
+ document.body.innerHTML='<a class="chapter_item" href="../knowledge/cards?chapterId=1">视频</a>'
+ const result=await probeDocument(recipes.chaoxing)
+ expect(result.chapters[0].url).toBe('https://mooc1-2.chaoxing.com/knowledge/cards?chapterId=1')
+ const click=vi.spyOn(document.querySelector('a')!,'click').mockImplementation(()=>{})
+ await probeDocument(recipes.chaoxing,'click',result.chapters[0].target)
+ expect(click).toHaveBeenCalledOnce()
+})
 it('pauses audio and video without manipulating progress',async()=>{const v=media();document.body.append(document.createElement('audio'));await probeDocument(recipes.chaoxing,'pause');expect(HTMLMediaElement.prototype.pause).toHaveBeenCalledTimes(2);expect(v.currentTime).toBe(3)})
 
 describe('chapter control identity and visible status',()=>{

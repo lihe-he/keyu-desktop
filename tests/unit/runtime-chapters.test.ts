@@ -167,6 +167,30 @@ describe('current chapter target validation',()=>{
   expect(runtime.info()).toHaveLength(0)
  })
 
+ it('keeps a replacement page when a closed page click times out later',async()=>{
+  await openBoundCourse()
+  const inPage:Chapter={...chapter,url:frameUrl},inPageTask={...task,chapters:[inPage],chapterIds:[inPage.id]}
+  let timeOutClick!:(error:Error)=>void
+  openChapter.mockImplementationOnce(()=>new Promise<void>((_resolve,reject)=>{timeOutClick=reject}))
+  read.mockResolvedValue([probe([freshChapter({url:frameUrl})])])
+
+  const oldContents=contentsFor()
+  const oldResult=resultOf(runtime.open(inPageTask,inPage))
+  await flush()
+  expect(openChapter).toHaveBeenCalledTimes(1)
+
+  runtime.close(task.platform,task.id)
+  await runtime.browse(account)
+  const replacement=contentsFor()
+  expect(replacement).not.toBe(oldContents)
+
+  timeOutClick(new PageActionTimeoutError('click'))
+  expect((await oldResult)?.message).toContain('任务页面已失效')
+  expect(oldContents.destroyed).toBe(true)
+  expect(replacement.destroyed).toBe(false)
+  expect(runtime.contentsFor(account.id)).toBe(replacement)
+ })
+
  it('rebinds a sanitized chapter identity to the fresh source URL in the open course page',async()=>{
   await runtime.browseCourse(account,course)
   const contents=contentsFor(),signedFrameUrl=frameUrl+'&enc=synthetic-context',signedChapterUrl=chapterUrl+'&stuenc=synthetic-context'
