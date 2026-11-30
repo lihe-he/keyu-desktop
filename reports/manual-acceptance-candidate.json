@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "navigation-20261129-r1",
+  "candidate": "page-source-20261130-r1",
   "candidateKind": "development-candidate",
-  "sourceCommit": "015f465828f0625301ee8165f1f856db0a9ddd0a",
-  "checkedAt": "2026-11-29T06:47:09.875Z",
-  "unpackedDirectory": "release/candidate-0.1.6-navigation-20261129-r1/win-unpacked",
+  "sourceCommit": "9fff8c6c278f89d340872e46a7acde05bba6522d",
+  "checkedAt": "2026-11-30T07:58:59.029Z",
+  "unpackedDirectory": "release/candidate-0.1.6-page-source-20261130-r1/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "777b2db6912b6f9d40043b62b4710b1433f86d11cb8e444d8c2c8c2b943915e8",
-  "appAsarSha256": "b410052589f0d36e8f1390e4a38bd70ec58f8b60578f8788b40fc0da36237c6a",
+  "portableExecutableSha256": "cda301746b883c68828d67025dee899edcb75454db33d33cba445a30d3276eb1",
+  "appAsarSha256": "4ae29c86ad9429f54577930cc0a2dc54c38fd8ed98d4143bba2e8da335a7e120",
   "installerSha256": null,
   "checks": {
     "typecheck": "passed",
     "build": "passed",
-    "unitPassed": 387,
-    "desktopPassed": "not run for this candidate",
+    "unitPassed": 388,
+    "desktopPassed": "3 targeted source desktop tests passed; full packaged desktop suite not run",
     "releaseScriptOfflinePassed": "63 passed",
     "packagedIsolatedLaunch": true,
     "publicUnauthenticatedEntries": ["chaoxing", "icourse", "zhihuishu"],
@@ -28,5 +28,5 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "This directory candidate is built from the bound source commit and is for isolated local manual acceptance. No installer, authenticated course result, real-course stability result, or clean-Windows result is claimed."
+  "note": "This directory candidate is built from the bound source commit and passed isolated packaged startup and public unauthenticated-entry checks. It is for local manual acceptance. No installer, authenticated course result, real-course stability result, or clean-Windows result is claimed."
 }
