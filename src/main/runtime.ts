@@ -6,7 +6,7 @@ import { platformOf } from '../shared/platforms'
 import { chapterIdentityUrl, isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
 import type { PlaybackRuntime } from './core/engine'
 import type { PageCheckReport } from '../shared/page-check'
-import { PlatformAdapter, type PlaybackFrame } from './adapters/adapter'
+import { PageActionTimeoutError, PlatformAdapter, type PlaybackFrame } from './adapters/adapter'
 import { blockedNavigationMessage, pageLoadFailure, courseHttpsRetry, courseDestinationIssue, type NavigationStage } from './core/navigation'
 import { ManualPlaybackRequired } from './core/playback'
 interface ManualPlayback { chapterId: string; revision: number; target: PlaybackFrame; ready: boolean; waiting?: AbortController }
@@ -235,6 +235,10 @@ export class BrowserRuntime implements PlaybackRuntime {
   try{this.window.contentView.removeChildView(entry.view)}catch{}
   if(!entry.view.webContents.isDestroyed())entry.view.webContents.close({waitForBeforeUnload:false})
  }
+ private invalidateTimedOutAction(entry:Entry):void{
+  if(this.entries.get(entry.platform)===entry)this.close(entry.platform)
+  else if(!entry.view.webContents.isDestroyed())this.destroyEntry(entry)
+ }
  private closeDirectory(platform:PlatformId):void{
   const directory=this.directories.get(platform);if(!directory)return
   this.directories.delete(platform);this.destroyEntry(directory)
@@ -297,7 +301,11 @@ export class BrowserRuntime implements PlaybackRuntime {
    if(item.kind==='manual')throw new Error('当前章节需要人工处理，请先在平台处理，再重新读取章节。')
    const direct=directPage||Boolean(item.target&&chapterIdentityUrl(task.platform,item.url)!==chapterIdentityUrl(task.platform,item.target.frameUrl))
    if(direct){if(!isAllowedUrl(task.platform,item.url))throw new Error('章节目标不在平台允许范围内，请在平台页面手动打开。');if(chapterIdentityUrl(task.platform,contents.getURL())!==chapterIdentityUrl(task.platform,item.url))await this.load(entry,item.url)}
-   else {await adapter.openChapter(contents,{...chapter,target:item.target});await new Promise(resolve=>setTimeout(resolve,1200))}
+   else {
+    try{await adapter.openChapter(contents,{...chapter,target:item.target})}
+    catch(error){if(error instanceof PageActionTimeoutError){this.invalidateTimedOutAction(entry);throw new Error('章节页面响应超时，任务页面已失效；重新打开课程并读取章节后重试。')}throw error}
+    await new Promise(resolve=>setTimeout(resolve,1200))
+   }
   }
   if(this.entries.get(task.platform)!==entry||entry.generation!==task.generation)return
   entry.expectedUrl=contents.getURL();entry.navigationChanged=false
@@ -325,6 +333,7 @@ export class BrowserRuntime implements PlaybackRuntime {
    await this.adapter(task.platform).play(contents,task,owner=>{verify();target=owner;this.permitMedia(e,true,owner.frame===contents.mainFrame)})
    verify()
   }catch(error){
+   if(error instanceof PageActionTimeoutError){this.invalidateTimedOutAction(e);throw new Error('播放器页面响应超时，任务页面已失效；重新打开课程并确认状态后重试。')}
    if(ownsTask()){
     this.permitMedia(e,false)
     if(error instanceof ManualPlaybackRequired&&target&&sameDocument())e.manualPlayback={chapterId:task.chapters[task.chapterIndex].id,revision,target,ready:false}

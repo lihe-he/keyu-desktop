@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { session, WebContentsView, type BrowserWindow, type Session } from 'electron'
 import { BrowserRuntime } from '../../src/main/runtime'
-import { PlatformAdapter } from '../../src/main/adapters/adapter'
+import { PageActionTimeoutError, PlatformAdapter } from '../../src/main/adapters/adapter'
 import type { PageProbe } from '../../src/main/adapters/types'
 import type { Account, Chapter, Course, Observation, Task } from '../../src/shared/contracts'
 
@@ -128,6 +128,45 @@ describe('current chapter target validation',()=>{
   expect(openChapter).toHaveBeenCalledWith(contents,inPage);expect(observation).toHaveBeenCalledTimes(1)
  })
 
+ it('closes the task page when a timed-out chapter click could still complete later',async()=>{
+  await openBoundCourse()
+  const inPage:Chapter={...chapter,url:frameUrl},inPageTask={...task,chapters:[inPage],chapterIds:[inPage.id]}
+  openChapter.mockRejectedValue(new PageActionTimeoutError('click'))
+  read.mockResolvedValue([probe([freshChapter({url:frameUrl})])])
+
+  const contents=contentsFor()
+  const result=resultOf(runtime.open(inPageTask,inPage))
+  await flush()
+
+  expect((await result)?.message).toContain('任务页面已失效')
+  expect(contents.destroyed).toBe(true)
+  expect(runtime.info()).toHaveLength(0)
+ })
+
+ it('invalidates the page when an older generation click times out',async()=>{
+  await openBoundCourse()
+  const inPage:Chapter={...chapter,url:frameUrl},firstTask={...task,chapters:[inPage],chapterIds:[inPage.id]}
+  let timeOutClick!:()=>void
+  openChapter.mockImplementationOnce(()=>new Promise<void>((_resolve,reject)=>{timeOutClick=()=>reject(new PageActionTimeoutError('click'))}))
+  read.mockResolvedValue([probe([freshChapter({url:frameUrl})])])
+
+  const contents=contentsFor()
+  const oldResult=resultOf(runtime.open(firstTask,inPage))
+  await flush()
+  expect(openChapter).toHaveBeenCalledTimes(1)
+
+  const resumedTask={...firstTask,generation:firstTask.generation+1}
+  const resumedResult=resultOf(runtime.open(resumedTask,inPage))
+  await flush()
+  await vi.advanceTimersByTimeAsync(1200)
+  expect(await resumedResult).toBeNull()
+
+  timeOutClick()
+  expect((await oldResult)?.message).toContain('任务页面已失效')
+  expect(contents.destroyed).toBe(true)
+  expect(runtime.info()).toHaveLength(0)
+ })
+
  it('rebinds a sanitized chapter identity to the fresh source URL in the open course page',async()=>{
   await runtime.browseCourse(account,course)
   const contents=contentsFor(),signedFrameUrl=frameUrl+'&enc=synthetic-context',signedChapterUrl=chapterUrl+'&stuenc=synthetic-context'
@@ -193,6 +232,19 @@ describe('observation document ownership',()=>{
   runtime.close(task.platform,task.id)
   completeRead({taskId:task.id,accountId:account.id,chapterId:chapter.id,generation:task.generation,observedAt:1,state:'ended',currentTime:10,duration:10,completion:'complete',issue:null,url:chapterUrl})
   expect(await result).toBeInstanceOf(Error)
+ })
+
+ it('closes the task page when player startup times out',async()=>{
+  await openBoundCourse()
+  await runtime.open(task,chapter)
+  const contents=contentsFor()
+  vi.spyOn(PlatformAdapter.prototype,'play').mockRejectedValue(new PageActionTimeoutError('play'))
+
+  const result=resultOf(runtime.play(task))
+
+  expect((await result)?.message).toContain('任务页面已失效')
+  expect(contents.destroyed).toBe(true)
+  expect(runtime.info()).toHaveLength(0)
  })
 
  it('does not navigate with chapter evidence from before a same-address reload',async()=>{

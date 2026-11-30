@@ -1,8 +1,8 @@
-import { describe, it, expect, vi } from 'vitest'
+import { afterEach, describe, it, expect, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import type { Chapter, Task } from '../../src/shared/contracts'
-import { PlatformAdapter } from '../../src/main/adapters/adapter'
+import { PageActionTimeoutError, PlatformAdapter, within } from '../../src/main/adapters/adapter'
 import { summarizePage } from '../../src/main/adapters/page-check'
 import { isPersistableCourseUrl } from '../../src/main/core/security'
 import type { PageProbe } from '../../src/main/adapters/types'
@@ -11,6 +11,16 @@ import { makeAccount, makeCourse } from './helpers'
 const identity='https://v24.chaoxing.com/courselist/opencoursenewfy?role=3&courseId=101&clazzId=201&cpi=301'
 const page=(urls=[identity+'&ckenc=synthetic-first']):PageProbe=>({url:'https://v24.chaoxing.com/wfw/courselist/course3?space_token=synthetic-context',title:'脱敏课程目录',login:'unknown',issue:null,chapters:[],activeChapter:null,completion:'unknown',media:null,courses:urls.map(url=>({title:'脱敏课程甲',url,completion:'unknown',locked:false,kind:'unknown'}))})
 const contents={} as WebContents
+afterEach(()=>vi.useRealTimers())
+describe('platform action deadlines',()=>{
+ it.each(['click','play'] as const)('marks timed-out %s scripts so their page can be invalidated',async operation=>{
+  vi.useFakeTimers()
+  const result=within(new Promise<never>(()=>{}),10,operation)
+  const settled=result.then(()=>null,error=>error)
+  await vi.advanceTimersByTimeAsync(10)
+  await expect(settled).resolves.toBeInstanceOf(PageActionTimeoutError)
+ })
+})
 describe('signed course entry resolution',()=>{
  it('never returns signed entry or directory credentials in persisted courses',async()=>{
   const a=new PlatformAdapter('chaoxing');vi.spyOn(a,'read').mockResolvedValue([page()])
@@ -43,6 +53,21 @@ describe('chapter identity and observation',()=>{
  const task=(chapters=[chapter(0),chapter(1)]):Task=>({id:'task',platform:course.platform,accountId:course.accountId,courseId:course.id,title:course.title,chapterIds:chapters.map(c=>c.id),chapters,chapterIndex:0,status:'running',reason:null,createdAt:1,updatedAt:1,position:1,currentTime:0,duration:0,playbackEnded:false,platformCompletion:'unknown',generation:1})
  const observedContents={getURL:()=>course.url} as WebContents
  const probe=(activeIndex=0):PageProbe=>({...page(),url:course.url,courses:[],chapters:[],activeChapter:'视频 导论',activeTarget:chapter(activeIndex).target,completion:'complete',media:{state:'playing',currentTime:3,duration:10,error:false}})
+ it('preserves player action timeout when navigation changes while the script is pending',async()=>{
+  vi.useFakeTimers()
+  const mainFrame={url:course.url,detached:false,framesInSubtree:[] as unknown[]}
+  mainFrame.framesInSubtree=[mainFrame]
+  let playStarted=false
+  const liveContents=Object.assign(new EventEmitter(),{isDestroyed:()=>false,getURL:()=>course.url,mainFrame,executeJavaScriptInIsolatedWorld:vi.fn()
+   .mockResolvedValueOnce(probe(0)).mockImplementationOnce(()=>{playStarted=true;return new Promise(()=>{})})}) as unknown as WebContents
+  const action=new PlatformAdapter('chaoxing').play(liveContents,task(),vi.fn())
+  const settled=action.then(()=>null,error=>error)
+  for(let index=0;index<10&&!playStarted;index++)await Promise.resolve()
+  expect(playStarted).toBe(true)
+  liveContents.emit('did-navigate-in-page',{},course.url+'#changed',true)
+  await vi.advanceTimersByTimeAsync(7000)
+  await expect(settled).resolves.toBeInstanceOf(PageActionTimeoutError)
+ })
  it('keeps same-title in-page chapter targets distinct and stable across reads',async()=>{
   const a=new PlatformAdapter('chaoxing');vi.spyOn(a,'read').mockResolvedValue([{...probe(),chapters:[chapter(0),chapter(1)]}])
   const first=await a.chapters(contents,course),second=await a.chapters(contents,course)

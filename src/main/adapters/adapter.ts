@@ -20,7 +20,10 @@ class FrameReadError extends Error {
 }
 export interface PlaybackFrame { frame: WebFrameMain; url: string }
 interface ReadFrame extends PlaybackFrame { probe: PageProbe }
-export async function within<T>(promise: Promise<T>, ms=7000): Promise<T> { let timer:ReturnType<typeof setTimeout>;return Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(new Error('页面响应超时，请检查网络或人工刷新。')),ms)})]).finally(()=>clearTimeout(timer)) }
+export class PageActionTimeoutError extends Error {
+ constructor(readonly operation:'click'|'play') { super('平台页面响应超时，请重新打开页面后重试。') }
+}
+export async function within<T>(promise: Promise<T>, ms=7000, operation?:ProbeOperation): Promise<T> { let timer:ReturnType<typeof setTimeout>;return Promise.race([promise,new Promise<T>((_,reject)=>{timer=setTimeout(()=>reject(operation==='click'||operation==='play'?new PageActionTimeoutError(operation):new Error('页面响应超时，请检查网络或人工刷新。')),ms)})]).finally(()=>clearTimeout(timer)) }
 export class PlatformAdapter {
  constructor(readonly platform: PlatformId) {}
  private frameSet(contents: WebContents) {
@@ -30,7 +33,7 @@ export class PlatformAdapter {
  }
  private execute(contents: WebContents, frame: WebFrameMain, operation: ProbeOperation, target?: Chapter['target'], url?: string) {
   const code='('+probeDocument.toString()+')('+JSON.stringify(recipes[this.platform])+','+JSON.stringify(operation)+','+JSON.stringify(target??null)+','+(url===undefined?'undefined':JSON.stringify(url))+')'
-  return frame===contents.mainFrame?within(contents.executeJavaScriptInIsolatedWorld(1001,[{code}])):within(frame.executeJavaScript(code))
+  return frame===contents.mainFrame?within(contents.executeJavaScriptInIsolatedWorld(1001,[{code}]),7000,operation):within(frame.executeJavaScript(code),7000,operation)
  }
  private async withReadFrames<T>(contents: WebContents, use: (frames:ReadFrame[], counts:PageCheckFrames, assertStable:()=>void)=>T|Promise<T>): Promise<T> {
   if(contents.isDestroyed())throw new Error('学习页面已关闭。')
@@ -83,7 +86,7 @@ export class PlatformAdapter {
    assertStable();enable({frame:owner.frame,url:owner.url})
    let outcome: z.infer<typeof playResultSchema>
    try{outcome=playResultSchema.parse(await this.execute(contents,owner.frame,'play',owner.probe.activeTarget??undefined,owner.url))}
-   catch{assertStable();throw new Error('播放未能启动，请在工作台核对播放器、章节或网络后确认恢复。')}
+   catch(error){if(error instanceof PageActionTimeoutError)throw error;assertStable();throw new Error('播放未能启动，请在工作台核对播放器、章节或网络后确认恢复。')}
    assertStable()
    if(outcome.url!==owner.url||!outcome.media||outcome.issue)throw new Error('播放器页面在启动时发生变化，请重新核对。')
    if(outcome.manualPlaybackRequired)throw new ManualPlaybackRequired()
