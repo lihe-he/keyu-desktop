@@ -14,10 +14,17 @@ function chapterMatchesCourse(platform:PlatformId,courseUrl:string,candidateUrl:
  if(platform!=='chaoxing')return true
  try {
   const course=new URL(courseUrl),candidate=new URL(candidateUrl)
-  for(const key of ['courseid','clazzid','cpi']){
+  const v24=isDirectoryCourse(platform,courseUrl)
+  const keys=v24?['courseid','clazzid']:['courseid','clazzid','cpi']
+  for(const key of keys){
    const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
    const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
    if(expected.length>1||actual.length>1||(expected.length===1&&(actual.length!==1||expected[0]!==actual[0])))return false
+  }
+  if(v24){
+   const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()==='cpi').map(([,value])=>value)
+   const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()==='cpi').map(([,value])=>value)
+   if(actual.length>1||(actual.length===1&&(expected.length!==1||actual[0]!==expected[0])))return false
   }
   return true
  }catch{return false}

@@ -284,6 +284,18 @@ describe('course entry document ownership',()=>{
   expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
  })
 
+ it('restores a v24 binding when current chapter pages omit optional cpi',async()=>{
+  const starting=runtime.browse(accounts[0],otherPage),directory=contentsFor();directory.finish(0);await starting
+  vi.spyOn(PlatformAdapter.prototype,'resolveCourseUrl').mockResolvedValueOnce(signedEntry)
+  const opening=resultOf(runtime.browseCourse(accounts[0],course));await flush();const opened=contentsFor();opened.finish(0,coursePage);expect(await opening).toBeNull()
+  const chapterTab='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?courseid=101&clazzid=201&enc=synthetic-context&pageHeader=1'
+  const chapterFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&enc=synthetic-context'
+  opened.emit('did-start-navigation',{},chapterTab,false,true);opened.url=chapterTab;opened.emit('did-navigate',{},chapterTab,200,'OK')
+  opened.mainFrame.framesInSubtree=[{url:chapterTab},{url:chapterFrame}]
+  expect(runtime.restoreCourseBinding(accounts[0],course)).toBe(true)
+  expect(runtime.courseReadRevision(accounts[0].id,course)).not.toBeNull()
+ })
+
  it.each([
   ['another course page',[coursePage.replace('courseid=101','courseid=102')]],
   ['a frame from another course',[coursePage,'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=102&clazzid=201&cpi=301']],

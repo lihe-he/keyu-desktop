@@ -127,12 +127,14 @@ describe('visible course page identity',()=>{
  it.each([
   page,
   'https://mooc1-2.chaoxing.com/mycourse/studentstudy?chapterId=401&courseId=101&clazzid=201&cpi=301&mooc2=1',
-  'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&clazzid=201&cpi=301&knowledgeid=401'
+  'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&clazzid=201&knowledgeid=401',
+  'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?courseid=101&clazzid=201&pageHeader=1'
  ])('matches a current Chaoxing course page through its identifiers: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('same'))
  it.each([
   page.replace('courseid=101','courseid=102'),
   page.replace('clazzid=201','clazzid=202'),
   page.replace('cpi=301','cpi=302'),
+  page.replace('cpi=301','cpi=301&cPi=301'),
   page.replace('courseid=101','courseid=101&courseId=101'),
   'https://mooc1-2.chaoxing.com/ananas/modules/video/index.html?courseid=102'
  ])('reports a different or ambiguous course page: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('different'))
@@ -142,7 +144,6 @@ describe('visible course page identity',()=>{
   'https://mooc1-2.chaoxing.com/ananas/modules/video/index.html?v=1',
   'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?clazzid=201&cpi=301',
   page.replace('&clazzid=201',''),
-  page.replace('&cpi=301',''),
   page.replace('https:','http:'),
   'https://example.org/mycourse/stu?courseid=101&clazzid=201&cpi=301'
  ])('does not prove the selected course from an entry, unrelated or unidentified page: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('unknown'))

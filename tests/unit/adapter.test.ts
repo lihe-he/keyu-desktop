@@ -95,8 +95,10 @@ describe('chapter identity and observation',()=>{
  it.each([
   ['complete identifiers', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=301', true],
   ['missing clazzid', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&cpi=301', false],
-  ['missing cpi', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201', false]
- ])('requires every selected Chaoxing identifier in a chapter candidate: %s',async(_name,frameUrl,accepted)=>{
+  ['missing cpi', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201', true],
+  ['conflicting cpi', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=302', false],
+  ['duplicate cpi', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=301&cPi=301', false]
+ ])('requires v24 course and class identifiers while treating cpi as optional: %s',async(_name,frameUrl,accepted)=>{
   const a=new PlatformAdapter('chaoxing'),courseUrl='https://v24.chaoxing.com/courselist/opencoursenewfy?role=3&courseId=101&clazzId=201&cpi=301',selected={...course,url:courseUrl}
   const candidate={...chapter(0),url:frameUrl+'&knowledgeid=301',target:{...chapter(0).target!,frameUrl}}
   vi.spyOn(a,'read').mockResolvedValue([{...probe(),url:frameUrl,chapters:[candidate]}])

@@ -120,11 +120,17 @@ export function coursePageIdentity(platform:PlatformId,courseRaw:string,pageRaw:
  if(platform!=='chaoxing')return courseIdentityUrl(platform,pageRaw)===expected?'same':'unknown'
  if(isDirectoryCourse(platform,pageRaw))return 'unknown'
  const course=new URL(courseRaw),page=new URL(pageRaw)
- for(const key of ['courseid','clazzid','cpi']){
+ const v24=isDirectoryCourse(platform,courseRaw)
+ const keys=v24?['courseid','clazzid']:['courseid','clazzid','cpi']
+ for(const key of keys){
   const wanted=queryValues(course,key),actual=queryValues(page,key)
   if(wanted.length>1||actual.length>1)return 'different'
   if(wanted.length===1&&actual.length===0)return 'unknown'
   if(wanted.length===1&&wanted[0]!==actual[0])return 'different'
+ }
+ if(v24){
+  const wanted=queryValues(course,'cpi'),actual=queryValues(page,'cpi')
+  if(actual.length>1||(actual.length===1&&wanted.length===1&&actual[0]!==wanted[0]))return 'different'
  }
  if(queryValues(course,'courseid').length)return queryValues(page,'courseid').length?'same':'unknown'
  return courseIdentityUrl(platform,pageRaw)===expected?'same':'unknown'
