@@ -10,6 +10,18 @@ import { chapterIdentityUrl, fingerprint, isAllowedUrl, isPersistableCourseUrl, 
 import { ManualPlaybackRequired } from '../core/playback'
 const targetSchema=z.object({selector:z.string().max(120),text:z.string().max(180),index:z.number().int().min(0).max(1000),frameUrl:z.string().max(8192)})
 const item=z.object({title:z.string().min(1).max(180),url:z.string().max(8192),completion:z.enum(['complete','incomplete','unknown']),locked:z.boolean(),kind:z.enum(['video','manual','unknown']),target:targetSchema.optional()})
+function chapterMatchesCourse(platform:PlatformId,courseUrl:string,candidateUrl:string):boolean {
+ if(platform!=='chaoxing')return true
+ try {
+  const course=new URL(courseUrl),candidate=new URL(candidateUrl)
+  for(const key of ['courseid','clazzid','cpi']){
+   const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
+   const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
+   if(expected.length>1||actual.length>1||(expected.length===1&&actual.length===1&&expected[0]!==actual[0]))return false
+  }
+  return true
+ }catch{return false}
+}
 const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
  .refine(probe=>probe.visibleVideos===undefined||(probe.visibleVideos===1)===Boolean(probe.media))
 const frameLimit=20
@@ -145,13 +157,14 @@ export class PlatformAdapter {
   for(let attempt=0;attempt<3;attempt++){
    const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
    const output=new Map<string,Chapter>()
-   rejectedCandidates=probes.reduce((sum,p)=>sum+p.chapters.length,0)
+   rejectedCandidates=Math.max(rejectedCandidates,probes.reduce((sum,p)=>sum+p.chapters.length,0))
    for(const p of probes)for(const c of p.chapters){
      const url=chapterIdentityUrl(this.platform,c.url),frameUrl=c.target?chapterIdentityUrl(this.platform,c.target.frameUrl):null
      const probeUrl=chapterIdentityUrl(this.platform,p.url)
      // A target is only usable when it came from the frame that produced it.
      // Other allowed platform frames can contain a different course or stale DOM.
      if(!url||(c.target&&!frameUrl)||(c.target&&frameUrl!==probeUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
+     if(!chapterMatchesCourse(this.platform,course.url,c.url)||!chapterMatchesCourse(this.platform,course.url,c.target?.frameUrl??p.url))continue
      const target=c.target?{...c.target,frameUrl:frameUrl!}:undefined
      const id=fingerprint(JSON.stringify([course.id,c.title,url,target?.selector??'',target?.index??null,target?.frameUrl??'']))
      if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url,kind:c.kind,locked:c.locked,completion:c.completion,target})
