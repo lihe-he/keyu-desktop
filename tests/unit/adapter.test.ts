@@ -92,6 +92,18 @@ describe('chapter identity and observation',()=>{
   vi.spyOn(a,'read').mockResolvedValue([{...probe(),url:frameUrl,chapters:[candidate]}])
   await expect(a.chapters(contents,selected)).rejects.toThrow('识别到 1 个章节控件，但地址或来源页面无法安全关联（地址不可用 0 · 来源页面不符 0 · 课程标识不符 1）')
  })
+ it.each([
+  ['complete identifiers', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=301', true],
+  ['missing clazzid', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&cpi=301', false],
+  ['missing cpi', 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201', false]
+ ])('requires every selected Chaoxing identifier in a chapter candidate: %s',async(_name,frameUrl,accepted)=>{
+  const a=new PlatformAdapter('chaoxing'),courseUrl='https://v24.chaoxing.com/courselist/opencoursenewfy?role=3&courseId=101&clazzId=201&cpi=301',selected={...course,url:courseUrl}
+  const candidate={...chapter(0),url:frameUrl+'&knowledgeid=301',target:{...chapter(0).target!,frameUrl}}
+  vi.spyOn(a,'read').mockResolvedValue([{...probe(),url:frameUrl,chapters:[candidate]}])
+  const result=a.chapters(contents,selected)
+  if(accepted)expect(await result).toHaveLength(1)
+  else await expect(result).rejects.toThrow('课程标识不符 1')
+ })
  it('retains the largest rejected candidate count across empty retries',async()=>{
   const a=new PlatformAdapter('chaoxing'),badChapter={...chapter(0),url:'https://outside.example/lesson',target:{...chapter(0).target!,frameUrl:course.url}},first={...probe(),chapters:[badChapter]}
   vi.spyOn(a,'read').mockResolvedValueOnce([first]).mockResolvedValueOnce([{...probe(),chapters:[]}]).mockResolvedValueOnce([{...probe(),chapters:[]}])

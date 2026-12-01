@@ -17,7 +17,7 @@ function chapterMatchesCourse(platform:PlatformId,courseUrl:string,candidateUrl:
   for(const key of ['courseid','clazzid','cpi']){
    const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
    const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
-   if(expected.length>1||actual.length>1||(expected.length===1&&actual.length===1&&expected[0]!==actual[0]))return false
+   if(expected.length>1||actual.length>1||(expected.length===1&&(actual.length!==1||expected[0]!==actual[0])))return false
   }
   return true
  }catch{return false}
