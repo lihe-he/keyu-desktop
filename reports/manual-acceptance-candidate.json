@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": null,
-  "candidateKind": "not-retained",
-  "sourceCommit": null,
-  "checkedAt": "2026-12-01T00:30:00.000Z",
-  "unpackedDirectory": null,
+  "candidate": "chapter-read-20261201-r2",
+  "candidateKind": "development-candidate",
+  "sourceCommit": "9eafca8c0439da2d1226259fe0071544f5eb42cf",
+  "checkedAt": "2026-12-01T02:25:59.250Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r2/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": null,
-  "appAsarSha256": null,
+  "portableExecutableSha256": "bfd53985b95c4667667d3daf5121d954b0870ee51f245dbbb574dd0509d20580",
+  "appAsarSha256": "1141118f654f2a9c4fec8eaafdb10827c87b20a0515410672cc8a2cc9825e479",
   "installerSha256": null,
   "checks": {
-    "typecheck": "passed in source tree; no candidate retained",
-    "build": "not run for a replacement candidate",
-    "unitPassed": 413,
-    "desktopPassed": "source tests only; no packaged candidate retained",
-    "releaseScriptOfflinePassed": "65 passed against test fixtures; no candidate retained",
-    "packagedIsolatedLaunch": false,
-    "publicUnauthenticatedEntries": [],
-    "releaseIdentityVerified": "not applicable: candidate deleted",
+    "typecheck": "passed in source tree",
+    "build": "electron-vite build passed",
+    "unitPassed": 415,
+    "desktopPassed": "packaged smoke passed",
+    "releaseScriptOfflinePassed": "65 passed, 64 subtests passed",
+    "packagedIsolatedLaunch": true,
+    "publicUnauthenticatedEntries": ["chaoxing", "icourse", "zhihuishu"],
+    "releaseIdentityVerified": "not run: no installer in this portable candidate",
     "installerSha256Verified": "not applicable: installer not built"
   },
   "awaiting": {
@@ -28,5 +28,5 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "The previous page-source-20261130-r1 directory candidate was deleted to reclaim disk space. No portable candidate or installer is currently retained; do not run local acceptance until a new candidate is deliberately built and this index is replaced with its verified digests. Source-tree checks do not claim packaged startup, authenticated course results, real-course stability, or clean-Windows results."
+  "note": "This is one deliberately retained portable candidate for isolated real-course checks. It has no installer and has not passed authenticated course, real-course stability, or clean-Windows acceptance. Delete it with the cleanup script after the manual check if disk space is needed."
 }
