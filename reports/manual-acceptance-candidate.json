@@ -1,25 +1,25 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "chapter-read-20261201-r2",
+  "candidate": "chapter-read-20261201-r3",
   "candidateKind": "development-candidate",
-  "sourceCommit": "9eafca8c0439da2d1226259fe0071544f5eb42cf",
-  "checkedAt": "2026-12-01T02:25:59.250Z",
-  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r2/win-unpacked",
+  "sourceCommit": "4a7b6c7525b22d48b8ddd43e388641f61df7e8b2",
+  "checkedAt": "2026-12-01T11:18:48.3519483Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r3/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "bfd53985b95c4667667d3daf5121d954b0870ee51f245dbbb574dd0509d20580",
-  "appAsarSha256": "1141118f654f2a9c4fec8eaafdb10827c87b20a0515410672cc8a2cc9825e479",
+  "portableExecutableSha256": "c7bd2aaef6707519ab18296f9d3497fceff4800b64543d9115f9f03f3be8f9d3",
+  "appAsarSha256": "ebaf6679d6dfeaf3f5b2621d3004c168d861c51032f24ae15b4df788a0ebcb58",
   "installerSha256": null,
   "checks": {
     "typecheck": "passed in source tree",
-    "build": "electron-vite build passed",
-    "unitPassed": 415,
-    "desktopPassed": "packaged smoke passed",
-    "releaseScriptOfflinePassed": "65 passed, 64 subtests passed",
+    "build": "passed for the bound source commit",
+    "unitPassed": 445,
+    "desktopPassed": "18 passed in synthetic desktop tests of the bound source commit",
+    "releaseScriptOfflinePassed": "66 passed",
     "packagedIsolatedLaunch": true,
     "publicUnauthenticatedEntries": ["chaoxing", "icourse", "zhihuishu"],
-    "releaseIdentityVerified": "not run: no installer in this portable candidate",
-    "installerSha256Verified": "not applicable: installer not built"
+    "releaseIdentityVerified": "not published; local portable candidate only",
+    "installerSha256Verified": "not applicable: no installer built"
   },
   "awaiting": {
     "authenticatedCoursesAndAccountIsolationAndRecovery": "pending",
@@ -28,5 +28,6 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "This is one deliberately retained portable candidate for isolated real-course checks. It has no installer and has not passed authenticated course, real-course stability, or clean-Windows acceptance. Delete it with the cleanup script after the manual check if disk space is needed."
+  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests; external docs are synchronized from the later delivery documentation update without rebuilding the application. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer was built. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
+  "retained": true
 }
