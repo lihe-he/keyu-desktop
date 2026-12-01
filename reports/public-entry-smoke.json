@@ -1,7 +1,7 @@
 {
   "kind": "real-public-entry-NOT-authenticated-course-acceptance",
   "passed": true,
-  "startedAt": "2026-12-01T12:24:25.095Z",
+  "startedAt": "2026-12-01T13:10:35.511Z",
   "platforms": [
     {
       "platform": "chaoxing",
@@ -108,7 +108,7 @@
     {
       "platform": "zhihuishu",
       "openSucceeded": true,
-      "loginProbe": "unknown",
+      "loginProbe": "logged-out",
       "frames": [
         {
           "origin": "https://login.zhihuishu.com",
@@ -118,7 +118,7 @@
           "nodeExposed": false,
           "playingMedia": 0,
           "ready": "complete",
-          "visiblePasswordInputs": 0
+          "visiblePasswordInputs": 1
         }
       ],
       "loadErrors": [],
@@ -164,6 +164,6 @@
   "version": "0.1.6",
   "packaged": true,
   "isolatedVerification": true,
-  "finishedAt": "2026-12-01T12:24:51.254Z",
+  "finishedAt": "2026-12-01T13:10:57.763Z",
   "temporaryProfileCleaned": true
 }
