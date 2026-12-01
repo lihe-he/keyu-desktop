@@ -10,6 +10,12 @@ export interface PageCheckChapterAddress {
  rejectedFrameUrls: number
  noTarget: number
 }
+export interface PageCheckChapterStructure {
+ navigation: boolean
+ navigationHasDataUrl: boolean
+ iframes: number
+ iframesWithSrc: number
+}
 
 export type PageCheckResult =
  | { status: Exclude<PageCheckStatus, 'read'>; frames: PageCheckFrames | null }
@@ -21,6 +27,7 @@ export type PageCheckResult =
    chapterCandidates: number
    usableChapters: number
    chapterAddress: PageCheckChapterAddress
+   chapterStructure: PageCheckChapterStructure
    visibleVideos: number
    finding: PageCheckFinding | null
   }

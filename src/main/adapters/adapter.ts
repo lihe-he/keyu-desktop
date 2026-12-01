@@ -29,7 +29,7 @@ function chapterMatchesCourse(platform:PlatformId,courseUrl:string,candidateUrl:
   return true
  }catch{return false}
 }
-const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
+const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),chapterStructure:z.object({navigation:z.boolean(),navigationHasDataUrl:z.boolean(),iframes:z.number().int().min(0).max(1000),iframesWithSrc:z.number().int().min(0).max(1000)}).optional(),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
  .refine(probe=>probe.visibleVideos===undefined||(probe.visibleVideos===1)===Boolean(probe.media))
 const frameLimit=20
 const playResultSchema=schema.and(z.object({manualPlaybackRequired:z.literal(true).optional()}))

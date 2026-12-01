@@ -214,6 +214,7 @@ test('workbench page check reports only structure from the current signed direct
  expect(report).toContain('环境：自动化夹具')
  expect(report).toContain('平台页面：2 个')
  expect(report).toContain('课程 1 · 章节候选 0')
+ expect(report).toContain('目录线索：章节导航 未见 · data-url 未见 · 章节 iframe 0（含 src 属性 0）')
  expect(report).not.toMatch(/v24目录测试|测试课程|https?:|synthetic|space_token|ckenc|fixtureAccount/)
  // Exercise copying without modifying the developer machine's clipboard.
  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:()=>Promise.reject(new Error('clipboard fixture'))}}))

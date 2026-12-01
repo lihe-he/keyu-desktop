@@ -98,6 +98,8 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
   const title=chapterTitle(el),url=absolute(link?.getAttribute('href')||'')||location.href
   chapters.push({title,url,completion:completion(context),locked:locked(el,context),kind:/作业|测验|考试|答题/.test(title)?'manual':/视频|播放/.test(title)||el.matches('.video-item,.videoItem')?'video':'unknown',target:{selector,text:title,index,frameUrl:location.href}})
  }
+ const chapterNavigation=Array.from(document.querySelectorAll('a[title="章节"],li[dataname="zj"]')).filter(visible)
+ const chapterIframes=Array.from(document.querySelectorAll('iframe[id^="frame_content"]'))
  const video=media.length===1?media[0]:null
  // Candidate active markers are accepted only on one recognized chapter control.
  const active=controls.filter(c=>recipe.activeChapterSelectors.some(s=>c.statusElements.some(el=>visible(el)&&el.matches(s))))
@@ -115,5 +117,5 @@ export async function probeDocument(recipe: Recipe, operation: ProbeOperation='r
    manualPlaybackRequired=true
   }
  }
- return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),activeChapter:current?chapterTitle(current.el):null,activeTarget:current?{selector:current.selector,text:chapterTitle(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null,...(manualPlaybackRequired?{manualPlaybackRequired:true as const}:{})}
+ return {url:location.href,title:document.title.slice(0,180),login:captcha?'attention':loginForm?'logged-out':positiveLogin?'logged-in':'unknown',issue,courses:courses.slice(0,300),chapters:chapters.slice(0,500),chapterStructure:{navigation:chapterNavigation.length>0,navigationHasDataUrl:chapterNavigation.some(el=>el.hasAttribute('data-url')||el.querySelector('[data-url]')!==null),iframes:Math.min(chapterIframes.length,1000),iframesWithSrc:Math.min(chapterIframes.filter(el=>el.hasAttribute('src')).length,1000)},activeChapter:current?chapterTitle(current.el):null,activeTarget:current?{selector:current.selector,text:chapterTitle(current.el),index:current.index,frameUrl:location.href}:null,completion:current?completion(current.context):'unknown',visibleVideos:Math.min(media.length,1000),media:video?{state:video.ended?'ended':video.paused?'paused':video.readyState<3?'buffering':'playing',currentTime:Number.isFinite(video.currentTime)?video.currentTime:0,duration:Number.isFinite(video.duration)?video.duration:0,error:!!video.error}:null,...(manualPlaybackRequired?{manualPlaybackRequired:true as const}:{})}
 }

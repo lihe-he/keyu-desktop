@@ -285,7 +285,7 @@ describe('current course page rebinding',()=>{
  it('reports only the stored courses proven by the current page',async()=>{
   await openChapterTab()
   runtime.show('chaoxing',{x:0,y:0,width:800,height:600})
-  vi.spyOn(PlatformAdapter.prototype,'checkPage').mockResolvedValue({status:'read',frames:{eligible:2,ignored:0},layouts:['chapters'],courses:0,chapterCandidates:1,usableChapters:1,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},visibleVideos:0,finding:null})
+  vi.spyOn(PlatformAdapter.prototype,'checkPage').mockResolvedValue({status:'read',frames:{eligible:2,ignored:0},layouts:['chapters'],courses:0,chapterCandidates:1,usableChapters:1,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},chapterStructure:{navigation:false,navigationHasDataUrl:false,iframes:0,iframesWithSrc:0},visibleVideos:0,finding:null})
   const other:Course={...course,id:'other-course',url:course.url.replace('courseid=101','courseid=202')},foreign:Course={...course,id:'foreign-course',accountId:'other-account'}
   expect(await runtime.checkPage('chaoxing',account.id,[course,other,foreign])).toMatchObject({mode:'browse',courseBound:false,matchingCourses:1})
   expect(runtime.courseIsOpen(account.id,course.id)).toBe(false)

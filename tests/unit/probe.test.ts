@@ -23,6 +23,12 @@ it('reads the observed v24 heading structure without treating course closure as 
  const result=await probeDocument(recipes.chaoxing)
  expect(result.courses).toHaveLength(1);expect(result.courses[0].title).toBe('脱敏课程甲');expect(result.courses[0].completion).toBe('unknown')
 })
+it('reports chapter shell layout without returning navigation or iframe URLs',async()=>{
+ document.body.innerHTML='<li dataname="zj"><a title="章节" data-url="https://private.example/chapter?token=never-return">章节</a></li><iframe id="frame_content-zj"></iframe><iframe id="frame_content-player" src="https://private.example/frame?token=never-return"></iframe>'
+ const result=await probeDocument(recipes.chaoxing)
+ expect(result.chapterStructure).toEqual({navigation:true,navigationHasDataUrl:true,iframes:2,iframesWithSrc:1})
+ expect(JSON.stringify(result.chapterStructure)).not.toMatch(/private\.example|token=never-return|https?:/)
+})
 it.each(platformIds)('reads candidate chapter structure for %s without asserting real compatibility',async p=>{const cls=p==='chaoxing'?'chapter_item':p==='icourse'?'j-lesson':'video-item';document.body.innerHTML='<a class="'+cls+'" href="https://www.chaoxing.com/course/1">视频 第一章</a>';const r=await probeDocument(recipes[p]);expect(r.chapters).toHaveLength(1);expect(r.chapters[0].kind).toBe('video')})
 it('reads visible media state and explicit ended',async()=>{media();let r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('playing');document.querySelector('video')!.remove();media({ended:true,currentTime:10});r=await probeDocument(recipes.chaoxing);expect(r.media?.state).toBe('ended')})
 it('does not infer ended solely from matching times',async()=>{media({currentTime:10,paused:true});expect((await probeDocument(recipes.chaoxing)).media?.state).toBe('paused')})

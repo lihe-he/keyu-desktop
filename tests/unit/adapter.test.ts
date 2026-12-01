@@ -251,7 +251,7 @@ describe('read-only page check and playback selection',()=>{
   const directory={...page(),title:'synthetic-private-name',issue:'synthetic-private-detail',visibleVideos:0}
   const {contents,children}=fixture({...page([]),url:'https://i.chaoxing.com/',visibleVideos:0},[directory,{...page([]),url:'https://other.example.test/secret'}])
   const result=await new PlatformAdapter('chaoxing').checkPage(contents)
-  expect(result).toEqual({status:'read',frames:{eligible:2,ignored:1},layouts:['chaoxing-space','chaoxing-v24-directory','directory'],courses:1,chapterCandidates:0,usableChapters:0,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},visibleVideos:0,finding:'page-prompt'})
+  expect(result).toEqual({status:'read',frames:{eligible:2,ignored:1},layouts:['chaoxing-space','chaoxing-v24-directory','directory'],courses:1,chapterCandidates:0,usableChapters:0,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},chapterStructure:{navigation:false,navigationHasDataUrl:false,iframes:0,iframesWithSrc:0},visibleVideos:0,finding:'page-prompt'})
   expect(children[1].executeJavaScript).not.toHaveBeenCalled()
  })
  it('does not report usable results for an unreadable nested page',async()=>{

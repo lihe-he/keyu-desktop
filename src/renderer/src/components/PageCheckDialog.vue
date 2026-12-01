@@ -42,6 +42,7 @@ const text = computed(() => {
   `识别到：${result.layouts.map(layout => layoutLabels[layout]).join('、') || '未知布局'}`,
   `课程 ${result.courses} · 章节候选 ${result.chapterCandidates} · 地址可用于读取的章节 ${result.usableChapters} · 可见视频 ${result.visibleVideos}`,
   ...(result.chapterCandidates ? [`章节地址拒绝 ${result.chapterAddress.rejectedChapterUrls} · 来源框架拒绝 ${result.chapterAddress.rejectedFrameUrls} · 无目标 ${result.chapterAddress.noTarget}`] : []),
+  ...(report.platform === 'chaoxing' ? [`目录线索：章节导航 ${result.chapterStructure.navigation ? '存在' : '未见'} · data-url ${result.chapterStructure.navigationHasDataUrl ? '存在' : '未见'} · 章节 iframe ${result.chapterStructure.iframes}（含 src 属性 ${result.chapterStructure.iframesWithSrc}）`] : []),
   ...(result.finding ? [findingLabels[result.finding]] : [])
  )
  return lines.join('\n')
@@ -58,7 +59,7 @@ async function copy(): Promise<void> {
   <p v-if="error" role="alert">{{ error }}</p>
   <template v-else-if="report">
    <p>这份结果只包含页面类型、计数和状态。课程出错时，可以随反馈一并发送。</p>
-   <textarea ref="output" :value="text" aria-label="脱敏页面检查结果" class="page-check-output" readonly rows="7"/>
+   <textarea ref="output" :value="text" aria-label="脱敏页面检查结果" class="page-check-output" readonly rows="9"/>
    <p v-if="copyStatus" class="muted" role="status">{{ copyStatus }}</p>
   </template>
   <div class="modal-actions">
