@@ -3,3 +3,7 @@ allowBuilds:
   better-sqlite3: true
   esbuild: true
   electron-winstaller: false
+
+overrides:
+  'app-builder-lib>minimatch': 11.0.1
+  '@electron/universal>minimatch': 11.0.1
