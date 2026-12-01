@@ -74,7 +74,7 @@ it('explains when chapter controls exist but every address is rejected', async (
 
  const error=await new PlatformAdapter('chaoxing').chapters(contents, course).then(()=>null,(reason:unknown)=>reason)
  expect(error).toBeInstanceOf(Error)
- expect((error as Error).message).toBe('识别到 1 个章节控件，但地址或来源页面无法安全关联。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。')
+ expect((error as Error).message).toBe('识别到 1 个章节控件，但地址或来源页面无法安全关联（地址不可用 1 · 来源页面不符 0 · 课程标识不符 0）。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。')
  expect((error as Error).message).not.toMatch(/https?:\/\/|example\.org|knowledgeid/)
 })
 
@@ -117,6 +117,7 @@ it('rejects a chapter target sourced from a different allowed frame', async () =
  const error = await new PlatformAdapter('chaoxing').chapters(contents, course).then(() => null, (reason: unknown) => reason)
  expect(error).toBeInstanceOf(Error)
  expect((error as Error).message).toContain('地址或来源页面无法安全关联')
+ expect((error as Error).message).toContain('地址不可用 0 · 来源页面不符 1 · 课程标识不符 0')
 })
 
 it('keeps signed context out of identities while counting all twelve chapters as usable', async () => {

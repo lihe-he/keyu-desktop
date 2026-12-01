@@ -14,7 +14,7 @@ const coursePage='https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?co
 interface PendingLoad {url:string;resolve:()=>void;reject:(error:unknown)=>void;stopped:boolean;failed:boolean}
 
 class FakeContents extends EventEmitter {
- url='';destroyed=false;loads:PendingLoad[]=[];active?:PendingLoad
+ url='';destroyed=false;loads:PendingLoad[]=[];active?:PendingLoad;mainFrame={framesInSubtree:[] as {url:string;detached?:boolean}[]}
  setAudioMuted=vi.fn();send=vi.fn();setWindowOpenHandler=vi.fn();reload=vi.fn()
  navigationHistory={canGoBack:()=>true,goBack:vi.fn()}
  getURL(){return this.url}
@@ -266,6 +266,48 @@ describe('course entry document ownership',()=>{
   const opening=resultOf(runtime.browseCourse(accounts[0],course));await flush();const opened=contentsFor();opened.finish(0,coursePage);expect(await opening).toBeNull()
   const anotherCourse=signedEntry.replace('courseId=101','courseId=102')
   opened.url=anotherCourse;opened.emit('did-navigate-in-page',{},anotherCourse,true)
+  expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
+ })
+
+ it('restores a cleared binding from the same current course page without reloading',async()=>{
+  const starting=runtime.browse(accounts[0],otherPage),directory=contentsFor();directory.finish(0);await starting
+  vi.spyOn(PlatformAdapter.prototype,'resolveCourseUrl').mockResolvedValueOnce(signedEntry)
+  const opening=resultOf(runtime.browseCourse(accounts[0],course));await flush();const opened=contentsFor();opened.finish(0,coursePage);expect(await opening).toBeNull()
+  const chapterTab='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?courseid=101&clazzid=201&cpi=301&enc=synthetic-context&pageHeader=1'
+  opened.emit('did-start-navigation',{},chapterTab,false,true);opened.url=chapterTab;opened.emit('did-navigate',{},chapterTab,200,'OK')
+  opened.mainFrame.framesInSubtree=[{url:chapterTab},{url:'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=301&stuenc=synthetic-context'},{url:'https://mooc1-2.chaoxing.com/ananas/modules/video/index.html?v=1'}]
+  expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
+  expect(runtime.restoreCourseBinding(accounts[0],course)).toBe(true)
+  expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(true)
+  expect(opened.loadURL).toHaveBeenCalledTimes(1);expect(directory.loadURL).toHaveBeenCalledTimes(1)
+  opened.emit('did-navigate',{},otherPage,200,'OK')
+  expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
+ })
+
+ it.each([
+  ['another course page',[coursePage.replace('courseid=101','courseid=102')]],
+  ['a frame from another course',[coursePage,'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=102&clazzid=201&cpi=301']],
+  ['repeated course identifiers',[coursePage.replace('courseid=101','courseid=101&courseId=101')]],
+  ['an unidentified main page',[otherPage,coursePage]]
+ ])('does not restore a cleared binding from %s',async(_name,frames)=>{
+  const starting=runtime.browse(accounts[0],otherPage),directory=contentsFor();directory.finish(0);await starting
+  vi.spyOn(PlatformAdapter.prototype,'resolveCourseUrl').mockResolvedValueOnce(signedEntry)
+  const opening=resultOf(runtime.browseCourse(accounts[0],course));await flush();const opened=contentsFor();opened.finish(0,coursePage);expect(await opening).toBeNull()
+  opened.url=frames[0];opened.mainFrame.framesInSubtree=frames.map(url=>({url}))
+  opened.emit('did-navigate-in-page',{},frames[0],true)
+  expect(runtime.restoreCourseBinding(accounts[0],course)).toBe(false)
+  expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
+  expect(opened.loadURL).toHaveBeenCalledTimes(1)
+ })
+
+ it('does not restore a course binding for another account or course owner',async()=>{
+  const starting=runtime.browse(accounts[0],otherPage),directory=contentsFor();directory.finish(0);await starting
+  vi.spyOn(PlatformAdapter.prototype,'resolveCourseUrl').mockResolvedValueOnce(signedEntry)
+  const opening=resultOf(runtime.browseCourse(accounts[0],course));await flush();const opened=contentsFor();opened.finish(0,coursePage);expect(await opening).toBeNull()
+  opened.mainFrame.framesInSubtree=[{url:coursePage}];opened.emit('did-navigate-in-page',{},coursePage,true)
+  const otherOwner:Course={...course,accountId:accounts[1].id}
+  expect(runtime.restoreCourseBinding(accounts[1],otherOwner)).toBe(false)
+  expect(runtime.restoreCourseBinding(accounts[0],otherOwner)).toBe(false)
   expect(runtime.courseIsOpen(accounts[0].id,course.id)).toBe(false)
  })
 

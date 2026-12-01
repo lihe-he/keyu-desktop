@@ -4,7 +4,7 @@ import { platformIds, terminalStatuses } from '../../shared/contracts'
 import type { Repository } from './repository'
 import { ManualPlaybackRequired } from './playback'
 export interface PlaybackRuntime {
- open(task: Task, chapter: Chapter): Promise<void>; play(task: Task): Promise<void>; observe(task: Task): Promise<Observation>;
+ open(task: Task, chapter: Chapter, allowFreshQueuedPage?: boolean): Promise<void>; play(task: Task): Promise<void>; observe(task: Task): Promise<Observation>;
  waitForManualPlay(task: Task): Promise<Observation>; close(platform: PlatformId, taskId?: string): void; pause(task: Task, offerManualPlay?: boolean): Promise<void>;
 }
 interface PlaybackEvents { progress(interval: StudyInterval): void; chapterEnded(task: Task): void }
@@ -45,13 +45,14 @@ export class TaskEngine {
  private async launch(task: Task): Promise<void> {
   if(this.transitioning.has(task.platform))throw new Error('该平台正在切换任务，请稍后再试。')
   this.transitioning.add(task.platform)
+  const freshQueuedTask=task.status==='queued'
   task.status='running';task.playbackState='unknown';task.observedAt=undefined;task.reason=null;task.generation++;task.platformCompletion='unknown';this.save(task)
   this.last.delete(task.id);this.failures.delete(task.id);this.uncertain.delete(task.id)
   try {
    const chapter=task.chapters[task.chapterIndex];if(!chapter)throw new Error('无法确认当前章节，请重新读取课程。')
    if(chapter.locked&&!chapter.target)throw new Error('章节尚未解锁，需要在平台人工处理。')
    if(chapter.kind==='manual')throw new Error('这一章节需要答题、作业或人工确认，请在平台处理后重新读取章节。')
-   await this.runtime.open(task,chapter);if(!this.current(task))return
+   await this.runtime.open(task,chapter,freshQueuedTask);if(!this.current(task))return
    const first=await this.runtime.observe(task);if(!this.current(task))return
    if(first.issue)throw new Error(first.issue)
    // Never infer completion or seek based on a persisted local checkpoint.

@@ -90,12 +90,12 @@ describe('chapter identity and observation',()=>{
   const a=new PlatformAdapter('chaoxing'),courseUrl='https://v24.chaoxing.com/courselist/opencoursenewfy?role=3&courseId=101&clazzId=201&cpi=301',frameUrl='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&clazzid=201&cpi=301'
   const selected={...course,url:courseUrl},candidate={...chapter(0),url:'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=202&knowledgeid=301',target:{...chapter(0).target!,frameUrl}}
   vi.spyOn(a,'read').mockResolvedValue([{...probe(),url:frameUrl,chapters:[candidate]}])
-  await expect(a.chapters(contents,selected)).rejects.toThrow('识别到 1 个章节控件')
+  await expect(a.chapters(contents,selected)).rejects.toThrow('识别到 1 个章节控件，但地址或来源页面无法安全关联（地址不可用 0 · 来源页面不符 0 · 课程标识不符 1）')
  })
  it('retains the largest rejected candidate count across empty retries',async()=>{
   const a=new PlatformAdapter('chaoxing'),badChapter={...chapter(0),url:'https://outside.example/lesson',target:{...chapter(0).target!,frameUrl:course.url}},first={...probe(),chapters:[badChapter]}
   vi.spyOn(a,'read').mockResolvedValueOnce([first]).mockResolvedValueOnce([{...probe(),chapters:[]}]).mockResolvedValueOnce([{...probe(),chapters:[]}])
-  await expect(a.chapters(contents,course)).rejects.toThrow('识别到 1 个章节控件')
+  await expect(a.chapters(contents,course)).rejects.toThrow('识别到 1 个章节控件，但地址或来源页面无法安全关联（地址不可用 1 · 来源页面不符 0 · 课程标识不符 0）')
  })
  it('reports all chapters usable through safe identities without exposing temporary values',()=>{
   const rawFrame='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'

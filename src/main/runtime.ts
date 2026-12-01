@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import type { Account, Course, Task, Chapter, PlatformId, RuntimeInfo, Bounds, Observation } from '../shared/contracts'
 import { platformOf } from '../shared/platforms'
-import { chapterIdentityUrl, isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, partitionFor, safeUrl } from './core/security'
+import { chapterIdentityUrl, isAllowedUrl, isAuthenticationUrl, isDirectoryCourse, courseIdentityUrl, coursePageIdentity, partitionFor, safeUrl } from './core/security'
 import type { PlaybackRuntime } from './core/engine'
 import type { PageCheckReport } from '../shared/page-check'
 import { PageActionTimeoutError, PlatformAdapter, type PlaybackFrame } from './adapters/adapter'
@@ -85,7 +85,7 @@ export class BrowserRuntime implements PlaybackRuntime {
   const entry:Entry={view,accountId:account.id,platform:account.platform,taskId:task?.id??null,generation:task?.generation??0,documentRevision:0,mode,visible:false,allowedToPlay:false,expectedUrl:'',navigationChanged:false}
   this.entries.set(account.platform,entry);this.window.contentView.addChildView(view);view.setVisible(false);view.setBounds({x:0,y:0,width:1000,height:650});view.webContents.setAudioMuted(true);this.guard(view.webContents,account)
   view.webContents.on('did-start-navigation',(_event,_url,_inPlace,isMainFrame)=>{entry.documentRevision++;this.clearManualPlayback(entry);if(isMainFrame)entry.browsingCourseId=undefined})
-  view.webContents.on('did-navigate',(_event,url)=>{if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true;this.changed()})
+  view.webContents.on('did-navigate',(_event,url)=>{entry.browsingCourseId=undefined;if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true;this.changed()})
   view.webContents.on('did-navigate-in-page',(_event,url,isMainFrame)=>{entry.documentRevision++;this.clearManualPlayback(entry);if(isMainFrame){entry.browsingCourseId=undefined;if(entry.mode==='task'&&entry.expectedUrl&&url!==entry.expectedUrl)entry.navigationChanged=true}this.changed()})
   view.webContents.on('render-process-gone',()=>{this.clearManualPlayback(entry);entry.allowedToPlay=false;this.warn('平台页面进程已退出，对应任务将在状态检查时暂停。');this.changed()})
   view.webContents.once('destroyed',()=>this.clearManualPlayback(entry))
@@ -198,6 +198,24 @@ export class BrowserRuntime implements PlaybackRuntime {
   const entry=this.entries.get(this.account(accountId).platform)
   return !!entry&&entry.accountId===accountId&&entry.mode==='browse'&&entry.browsingCourseId===courseId&&!entry.view.webContents.isDestroyed()
  }
+ courseReadRevision(accountId:string,course:Course):number|null {
+  const entry=this.entries.get(this.account(accountId).platform)
+  return course.accountId===accountId&&course.platform===entry?.platform&&entry.accountId===accountId&&entry.mode==='browse'&&entry.browsingCourseId===course.id&&this.showsCourse(entry,course)?entry.documentRevision:null
+ }
+ // The main page must identify the course; an allowed frame showing another
+ // course blocks the match instead of mixing two courses.
+ private showsCourse(entry:Entry,course:Course):boolean {
+  const contents=entry.view.webContents
+  if(contents.isDestroyed()||coursePageIdentity(entry.platform,course.url,contents.getURL())!=='same')return false
+  return !contents.mainFrame.framesInSubtree.some(frame=>!frame.detached&&coursePageIdentity(entry.platform,course.url,frame.url)==='different')
+ }
+ // Platform links and in-course tabs replace the main document and clear the
+ // binding. Rebind only to the current page, without reloading the course entry.
+ restoreCourseBinding(account:Account,course:Course):boolean {
+  const entry=this.entries.get(account.platform)
+  if(course.accountId!==account.id||course.platform!==account.platform||!entry||entry.accountId!==account.id||entry.mode!=='browse'||!this.showsCourse(entry,course))return false
+  entry.browsingCourseId=course.id;this.changed();return true
+ }
  async browseCourse(account:Account,course:Course):Promise<void>{
   if(course.accountId!==account.id||course.platform!==account.platform)throw new Error('课程不属于所选账号，请刷新后重试。')
   const current=this.entries.get(account.platform)
@@ -257,11 +275,13 @@ export class BrowserRuntime implements PlaybackRuntime {
   if(isDirectoryCourse(account.platform,course.url))throw new Error('请先打开此账号，在学习通“课程 → 我学的课”刷新后重试。')
   return this.create(account,'browse').view.webContents
  }
- async open(task:Task,chapter:Chapter):Promise<void>{
+ async open(task:Task,chapter:Chapter,allowFreshQueuedPage=false):Promise<void>{
   const account=this.account(task.accountId);const previous=this.entries.get(task.platform)
   const sameTaskPage=Boolean(previous?.taskId===task.id&&previous.accountId===task.accountId&&!previous.view.webContents.isDestroyed())
   const boundBrowsePage=Boolean(previous?.mode==='browse'&&previous.accountId===task.accountId&&previous.browsingCourseId===task.courseId&&!previous.view.webContents.isDestroyed())
-  if(chapter.target&&!sameTaskPage&&!boundBrowsePage)throw new Error('请先打开这门课程并重新读取章节，再恢复任务。')
+  const canReplaceOtherAccount=Boolean(previous&&previous.accountId!==account.id)
+  const canStartFreshQueuedTask=allowFreshQueuedPage&&task.chapterIndex===0
+  if(chapter.target&&!canReplaceOtherAccount&&!canStartFreshQueuedTask&&(!previous||(!sameTaskPage&&!boundBrowsePage)))throw new Error('请先打开这门课程并重新读取章节，再恢复任务。')
   let entry:Entry
   if(sameTaskPage){
    this.clearManualPlayback(previous!)
@@ -281,7 +301,7 @@ export class BrowserRuntime implements PlaybackRuntime {
    directPage=chapterIdentityUrl(task.platform,contents.getURL())===chapterIdentityUrl(task.platform,chapter.url)
    const targetFrames=contents.mainFrame.framesInSubtree.filter(frame=>!frame.detached&&isAllowedUrl(task.platform,frame.url)&&chapterIdentityUrl(task.platform,frame.url)===chapter.target?.frameUrl)
    if(!targetFrames.length&&!directPage){
-    if(!sameTaskPage&&!boundBrowsePage)throw new Error('章节所在课程页面已变化，请先打开这门课程并重新读取章节。')
+    if(!canReplaceOtherAccount&&!canStartFreshQueuedTask&&!sameTaskPage&&!boundBrowsePage)throw new Error('章节所在课程页面已变化，请先打开这门课程并重新读取章节。')
     await this.load(entry,courseUrl)
    }
    if(targetFrames.length>1)throw new Error('章节来源页面不唯一，请重新读取章节后重试。')
@@ -424,14 +444,15 @@ export class BrowserRuntime implements PlaybackRuntime {
  }
  private forTask(task:Task):Entry{const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id||e.accountId!==task.accountId||e.view.webContents.isDestroyed())throw new Error('任务页面已经关闭。');return e}
  contentsFor(accountId:string):WebContents {const account=this.account(accountId);const e=this.entries.get(account.platform);if(!e||e.accountId!==accountId||e.view.webContents.isDestroyed())throw new Error('请先在学习工作台打开这个账号。');return e.view.webContents}
- async checkPage(platform:PlatformId,accountId:string):Promise<Pick<PageCheckReport,'mode'|'courseBound'|'result'>>{
+ async checkPage(platform:PlatformId,accountId:string,courses:Course[]=[]):Promise<Pick<PageCheckReport,'mode'|'courseBound'|'matchingCourses'|'result'>>{
   const entry=this.entries.get(platform)
   if(!entry||entry.accountId!==accountId||this.displayed!==platform||entry.view.webContents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
   const contents=entry.view.webContents,revision=entry.documentRevision,generation=entry.generation
   const result=await this.adapter(platform).checkPage(contents)
   if(this.entries.get(platform)!==entry||this.displayed!==platform||contents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
   const changed=entry.documentRevision!==revision||entry.generation!==generation||result.status==='changed'
-  return {mode:entry.mode,courseBound:!changed&&(entry.mode==='task'||Boolean(entry.browsingCourseId)),result:changed?{status:'changed',frames:null}:result}
+  const matchingCourses=changed?0:courses.filter(course=>course.accountId===accountId&&course.platform===platform&&this.showsCourse(entry,course)).length
+  return {mode:entry.mode,courseBound:!changed&&(entry.mode==='task'||Boolean(entry.browsingCourseId)),matchingCourses,result:changed?{status:'changed',frames:null}:result}
  }
  show(platform:PlatformId,bounds:Bounds):void{
   const [width,height]=this.window.getContentSize();const clamped={x:Math.max(0,bounds.x),y:Math.max(0,bounds.y),width:Math.max(1,Math.min(bounds.width,width-bounds.x)),height:Math.max(1,Math.min(bounds.height,height-bounds.y))}

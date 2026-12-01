@@ -29,6 +29,7 @@ export interface PageCheckReport {
  platform: PlatformId
  mode: RuntimeInfo['mode']
  courseBound: boolean
+ matchingCourses: number
  version: string
  fixture: boolean
  result: PageCheckResult

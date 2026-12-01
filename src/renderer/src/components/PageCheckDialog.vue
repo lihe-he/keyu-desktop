@@ -34,7 +34,7 @@ const text = computed(() => {
  const lines = [
   `课屿 ${report.version} · ${platformOf(report.platform).name} 页面检查`,
   `环境：${report.fixture ? '自动化夹具' : '平台原页'}`,
-  `页面：${report.mode === 'task' ? '任务页' : '浏览页'} · ${report.courseBound ? '已关联课程' : '未关联课程'}`,
+  `页面：${report.mode === 'task' ? '任务页' : '浏览页'} · ${report.courseBound ? '已关联课程' : '未关联课程'}${!report.courseBound && report.mode === 'browse' ? ` · 当前页面对应已读取课程 ${report.matchingCourses} 门` : ''}`,
   `结果：${statusLabels[result.status]}`
  ]
  if (result.frames) lines.push(`平台页面：${result.frames.eligible} 个，未检查的其他框架：${result.frames.ignored} 个`)

@@ -153,26 +153,28 @@ export class PlatformAdapter {
   return matches[0]
  }
  async chapters(contents: WebContents, course: Course): Promise<Chapter[]> {
-  let rejectedCandidates=0
+  let rejected={total:0,address:0,source:0,course:0}
   for(let attempt=0;attempt<3;attempt++){
    const probes=await this.read(contents);const issue=probes.find(p=>p.issue)?.issue;if(issue)throw new Error(issue)
-   const output=new Map<string,Chapter>()
-   rejectedCandidates=Math.max(rejectedCandidates,probes.reduce((sum,p)=>sum+p.chapters.length,0))
+   const output=new Map<string,Chapter>(),current={total:0,address:0,source:0,course:0}
    for(const p of probes)for(const c of p.chapters){
+     current.total++
      const url=chapterIdentityUrl(this.platform,c.url),frameUrl=c.target?chapterIdentityUrl(this.platform,c.target.frameUrl):null
      const probeUrl=chapterIdentityUrl(this.platform,p.url)
+     if(!url||(!c.target&&!isPersistableCourseUrl(this.platform,c.url))){current.address++;continue}
      // A target is only usable when it came from the frame that produced it.
      // Other allowed platform frames can contain a different course or stale DOM.
-     if(!url||(c.target&&!frameUrl)||(c.target&&frameUrl!==probeUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
-     if(!chapterMatchesCourse(this.platform,course.url,c.url)||!chapterMatchesCourse(this.platform,course.url,c.target?.frameUrl??p.url))continue
+     if(c.target&&(!frameUrl||frameUrl!==probeUrl)){current.source++;continue}
+     if(!chapterMatchesCourse(this.platform,course.url,c.url)||!chapterMatchesCourse(this.platform,course.url,c.target?.frameUrl??p.url)){current.course++;continue}
      const target=c.target?{...c.target,frameUrl:frameUrl!}:undefined
      const id=fingerprint(JSON.stringify([course.id,c.title,url,target?.selector??'',target?.index??null,target?.frameUrl??'']))
      if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url,kind:c.kind,locked:c.locked,completion:c.completion,target})
     }
    if(output.size)return [...output.values()]
+   if(current.total>=rejected.total)rejected=current
    if(attempt<2)await new Promise(resolve=>setTimeout(resolve,400))
   }
-  if(rejectedCandidates)throw new Error(`识别到 ${rejectedCandidates} 个章节控件，但地址或来源页面无法安全关联。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。`)
+  if(rejected.total)throw new Error(`识别到 ${rejected.total} 个章节控件，但地址或来源页面无法安全关联（地址不可用 ${rejected.address} · 来源页面不符 ${rejected.source} · 课程标识不符 ${rejected.course}）。请在平台课程页重新打开“章节/目录”，等待列表出现后重试。`)
   throw new Error('未可靠识别章节。请先点“打开原页”，在平台课程页打开“章节/目录”并等待列表出现，再回到这里选择章节；当前结构可能尚未适配。')
  }
  async observation(contents: WebContents, task: Task): Promise<Observation> {

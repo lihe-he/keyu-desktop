@@ -15,9 +15,9 @@ export const makeAccount=(platform:PlatformId='chaoxing',suffix='1'):Account=>({
 export const makeCourse=(platform:PlatformId='chaoxing',suffix='1'):Course=>({id:platform+'-course-'+suffix,platform,accountId:platform+'-'+suffix,title:'测试课程',url:'https://www.chaoxing.com/course/'+suffix,updatedAt:1,completion:'unknown'})
 export const makeChapters=(course:Course,count=2):Chapter[]=>Array.from({length:count},(_,i)=>({id:course.id+'-'+i,courseId:course.id,title:'视频'+i,url:course.url+'?chapter='+i,kind:'video',locked:false,completion:'unknown'}))
 export class FakeRuntime implements PlaybackRuntime {
- slots=new Map<PlatformId,Task>();opens:Task[]=[];paused:string[]=[];closed:string[]=[];fail=false;issue:string|null=null;time=0;duration=10;state:Observation['state']='playing';completion:Observation['completion']='unknown';openGate:Promise<void>|null=null
+ slots=new Map<PlatformId,Task>();opens:Task[]=[];freshQueuedPages:boolean[]=[];paused:string[]=[];closed:string[]=[];fail=false;issue:string|null=null;time=0;duration=10;state:Observation['state']='playing';completion:Observation['completion']='unknown';openGate:Promise<void>|null=null
  constructor(public clock:()=>number,public elapsedClock:()=>number=()=>performance.now()){}
- async open(t:Task){this.slots.set(t.platform,clone(t));this.opens.push(clone(t));if(this.openGate)await this.openGate}
+ async open(t:Task,_chapter:Chapter,allowFreshQueuedPage=false){this.slots.set(t.platform,clone(t));this.opens.push(clone(t));this.freshQueuedPages.push(allowFreshQueuedPage);if(this.openGate)await this.openGate}
  async play(_t:Task){} async pause(t:Task){this.paused.push(t.id)} close(p:PlatformId,id?:string){const t=this.slots.get(p);if(t&&(!id||t.id===id)){this.closed.push(t.id);this.slots.delete(p)}}
  async waitForManualPlay(_t:Task):Promise<Observation>{throw new Error('当前没有可用的手动播放请求。')}
  async observe(t:Task):Promise<Observation>{if(this.fail)throw Error('network');return {taskId:t.id,accountId:t.accountId,chapterId:t.chapters[t.chapterIndex].id,generation:t.generation,observedAt:this.clock(),observedMonotonicAt:this.elapsedClock(),state:this.state,currentTime:this.time,duration:this.duration,completion:this.completion,issue:this.issue,url:t.chapters[t.chapterIndex].url}}

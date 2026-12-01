@@ -1,4 +1,4 @@
-import { chapterIdentityUrl, isPersistableCourseUrl, courseIdentityUrl } from '../../src/main/core/security'
+import { chapterIdentityUrl, isPersistableCourseUrl, courseIdentityUrl, coursePageIdentity } from '../../src/main/core/security'
 import { describe,it,expect } from 'vitest'
 import { isAllowedUrl,isAuthenticationUrl,partitionFor,trustedSender,safeUrl,redact } from '../../src/main/core/security'
 import { commandSchema } from '../../src/shared/validation'
@@ -118,5 +118,42 @@ describe('v24 directory course identity',()=>{
  })
  it('redacts signatures and course context from error messages',()=>{
   for(const value of ['ckenc=synthetic-signature','enc=synthetic-context','oldenc=synthetic-context','stuenc=synthetic-context'])expect(redact(value)).not.toContain('synthetic-')
+ })
+})
+
+describe('visible course page identity',()=>{
+ const selected='https://v24.chaoxing.com/courselist/opencoursenewfy?role=3&courseId=101&clazzId=201&cpi=301'
+ const page='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?courseid=101&clazzid=201&cpi=301&enc=synthetic-context&pageHeader=1'
+ it.each([
+  page,
+  'https://mooc1-2.chaoxing.com/mycourse/studentstudy?chapterId=401&courseId=101&clazzid=201&cpi=301&mooc2=1',
+  'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&clazzid=201&cpi=301&knowledgeid=401'
+ ])('matches a current Chaoxing course page through its identifiers: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('same'))
+ it.each([
+  page.replace('courseid=101','courseid=102'),
+  page.replace('clazzid=201','clazzid=202'),
+  page.replace('cpi=301','cpi=302'),
+  page.replace('courseid=101','courseid=101&courseId=101'),
+  'https://mooc1-2.chaoxing.com/ananas/modules/video/index.html?courseid=102'
+ ])('reports a different or ambiguous course page: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('different'))
+ it.each([
+  selected+'&ckenc=current',
+  'https://i.chaoxing.com/base?t=1',
+  'https://mooc1-2.chaoxing.com/ananas/modules/video/index.html?v=1',
+  'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?clazzid=201&cpi=301',
+  page.replace('&clazzid=201',''),
+  page.replace('&cpi=301',''),
+  page.replace('https:','http:'),
+  'https://example.org/mycourse/stu?courseid=101&clazzid=201&cpi=301'
+ ])('does not prove the selected course from an entry, unrelated or unidentified page: %s',url=>expect(coursePageIdentity('chaoxing',selected,url)).toBe('unknown'))
+ it('requires a persistable stored identity before comparing pages',()=>{
+  expect(coursePageIdentity('chaoxing','https://mooc1-2.chaoxing.com/mooc-ans/visit/stucoursemiddle?courseid=101&enc=synthetic-context',page)).toBe('unknown')
+  expect(coursePageIdentity('chaoxing','https://mooc1-2.chaoxing.com/course/101.html','https://mooc1-2.chaoxing.com/course/101.html')).toBe('same')
+  expect(coursePageIdentity('chaoxing','https://mooc1-2.chaoxing.com/course/101.html','https://mooc1-2.chaoxing.com/course/102.html')).toBe('unknown')
+ })
+ it('compares other platforms by their exact stored identity',()=>{
+  expect(coursePageIdentity('icourse','https://www.icourse163.org/learn/COURSE-101','https://www.icourse163.org/learn/COURSE-101')).toBe('same')
+  expect(coursePageIdentity('icourse','https://www.icourse163.org/learn/COURSE-101','https://www.icourse163.org/learn/COURSE-102')).toBe('unknown')
+  expect(coursePageIdentity('icourse','https://www.icourse163.org/learn/COURSE-101?token=synthetic','https://www.icourse163.org/learn/COURSE-101?token=synthetic')).toBe('unknown')
  })
 })

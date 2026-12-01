@@ -106,3 +106,26 @@ export function courseIdentityUrl(platform:PlatformId,raw:string):string|null {
  for(const k of keys)identity.searchParams.set(k,u.searchParams.get(k)!)
  return identity.href
 }
+
+function queryValues(url:URL,key:string):string[] {
+ return [...url.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
+}
+
+export type CoursePageIdentity='same'|'different'|'unknown'
+// A displayed page belongs to a stored course only through its identifiers.
+// Missing identifiers never prove a match; conflicting or repeated ones reject it.
+export function coursePageIdentity(platform:PlatformId,courseRaw:string,pageRaw:string):CoursePageIdentity {
+ const expected=courseIdentityUrl(platform,courseRaw)
+ if(!expected||!isAllowedUrl(platform,pageRaw))return 'unknown'
+ if(platform!=='chaoxing')return courseIdentityUrl(platform,pageRaw)===expected?'same':'unknown'
+ if(isDirectoryCourse(platform,pageRaw))return 'unknown'
+ const course=new URL(courseRaw),page=new URL(pageRaw)
+ for(const key of ['courseid','clazzid','cpi']){
+  const wanted=queryValues(course,key),actual=queryValues(page,key)
+  if(wanted.length>1||actual.length>1)return 'different'
+  if(wanted.length===1&&actual.length===0)return 'unknown'
+  if(wanted.length===1&&wanted[0]!==actual[0])return 'different'
+ }
+ if(queryValues(course,'courseid').length)return queryValues(page,'courseid').length?'same':'unknown'
+ return courseIdentityUrl(platform,pageRaw)===expected?'same':'unknown'
+}

@@ -221,6 +221,14 @@ describe('current chapter target validation',()=>{
   expect(WebContentsView).toHaveBeenCalledTimes(viewCount)
  })
 
+ it('revalidates a freshly queued chapter from its stored source frame',async()=>{
+  const result=await resultOf(runtime.open(task,chapter,true)),contents=contentsFor()
+  expect(result).toBeNull()
+  expect(contents.loadURL).toHaveBeenNthCalledWith(1,frameUrl)
+  expect(contents.loadURL).toHaveBeenNthCalledWith(2,chapterUrl)
+  expect(read).toHaveBeenCalledTimes(1)
+ })
+
  it('preserves a different course page when a stored target cannot be rebound',async()=>{
   const otherCourse={...course,id:'other-course',title:'其他课程',url:course.url.replace('courseid=101','courseid=202')}
   await runtime.browseCourse(account,otherCourse)
@@ -230,6 +238,57 @@ describe('current chapter target validation',()=>{
   expect(contents.isDestroyed()).toBe(false)
   expect(contents.loadURL).toHaveBeenCalledTimes(1)
   expect(WebContentsView).toHaveBeenCalledTimes(viewCount)
+ })
+})
+
+describe('current course page rebinding',()=>{
+ const chapterTab='https://mooc1-2.chaoxing.com/mooc-ans/mycourse/stu?courseid=101&pageHeader=1&enc=synthetic-context'
+ async function openChapterTab(){
+  const contents=await openBoundCourse()
+  contents.emit('did-start-navigation',{},chapterTab,false,true);contents.url=chapterTab;contents.emit('did-navigate',{},chapterTab)
+  contents.mainFrame.framesInSubtree=[{url:chapterTab},{url:frameUrl+'&enc=synthetic-context'}]
+  return contents
+ }
+ const inPage:Chapter={...chapter,url:frameUrl},inPageTask={...task,chapters:[inPage],chapterIds:[inPage.id]}
+
+ it('starts from the chapter tab the user opened after restoring its course binding',async()=>{
+  const contents=await openChapterTab()
+  expect(runtime.courseIsOpen(account.id,course.id)).toBe(false)
+  expect(runtime.restoreCourseBinding(account,course)).toBe(true)
+  read.mockResolvedValue([probe([freshChapter({url:frameUrl+'&enc=synthetic-context',target:{...chapter.target!,frameUrl:frameUrl+'&enc=synthetic-context'}})],frameUrl+'&enc=synthetic-context')])
+  const result=resultOf(runtime.open(inPageTask,inPage))
+  await flush();await vi.advanceTimersByTimeAsync(1200)
+  expect(await result).toBeNull()
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).toHaveBeenCalledTimes(1)
+  expect(runtime.restoreCourseBinding(account,course)).toBe(false)
+ })
+
+ it('requires the binding revision to stay stable while reading chapters',async()=>{
+  const contents=await openChapterTab()
+  expect(runtime.restoreCourseBinding(account,course)).toBe(true)
+  const revision=runtime.courseReadRevision(account.id,course)
+  expect(revision).not.toBeNull()
+  contents.mainFrame.framesInSubtree=[{url:chapterTab},{url:frameUrl.replace('courseid=101','courseid=202')}]
+  expect(runtime.courseReadRevision(account.id,course)).toBeNull()
+  contents.mainFrame.framesInSubtree=[{url:chapterTab},{url:frameUrl}]
+  contents.emit('did-navigate-in-page',{},chapterTab,true)
+  expect(runtime.courseReadRevision(account.id,course)).toBeNull()
+ })
+
+ it('keeps refusing a target task when the chapter tab has not been rebound',async()=>{
+  const contents=await openChapterTab()
+  const result=await resultOf(runtime.open(inPageTask,inPage))
+  expect(result?.message).toContain('请先打开这门课程并重新读取章节')
+  expect(contents.loadURL).toHaveBeenCalledTimes(1);expect(openChapter).not.toHaveBeenCalled()
+ })
+
+ it('reports only the stored courses proven by the current page',async()=>{
+  await openChapterTab()
+  runtime.show('chaoxing',{x:0,y:0,width:800,height:600})
+  vi.spyOn(PlatformAdapter.prototype,'checkPage').mockResolvedValue({status:'read',frames:{eligible:2,ignored:0},layouts:['chapters'],courses:0,chapterCandidates:1,usableChapters:1,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},visibleVideos:0,finding:null})
+  const other:Course={...course,id:'other-course',url:course.url.replace('courseid=101','courseid=202')},foreign:Course={...course,id:'foreign-course',accountId:'other-account'}
+  expect(await runtime.checkPage('chaoxing',account.id,[course,other,foreign])).toMatchObject({mode:'browse',courseBound:false,matchingCourses:1})
+  expect(runtime.courseIsOpen(account.id,course.id)).toBe(false)
  })
 })
 
