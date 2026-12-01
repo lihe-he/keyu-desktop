@@ -1,23 +1,27 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "chapter-read-20261201-r3",
+  "candidate": "chapter-read-20261201-r4",
   "candidateKind": "development-candidate",
-  "sourceCommit": "4a7b6c7525b22d48b8ddd43e388641f61df7e8b2",
-  "checkedAt": "2026-12-01T11:18:48.3519483Z",
-  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r3/win-unpacked",
+  "sourceCommit": "1c4484a41ae2f9e3b0b25f77433339bc8e4a4538",
+  "checkedAt": "2026-12-01T12:26:27.0363893Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r4/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "c7bd2aaef6707519ab18296f9d3497fceff4800b64543d9115f9f03f3be8f9d3",
-  "appAsarSha256": "ebaf6679d6dfeaf3f5b2621d3004c168d861c51032f24ae15b4df788a0ebcb58",
+  "portableExecutableSha256": "fd00272663ed051a79e2d43f64f1d4099d19bd9acd25fb5f4b483e0a0bcd1680",
+  "appAsarSha256": "af497c38eebca661af2d70e3f0083adb9f2acf1259eb8c88bce0b2e574266262",
   "installerSha256": null,
   "checks": {
     "typecheck": "passed in source tree",
     "build": "passed for the bound source commit",
-    "unitPassed": 445,
+    "unitPassed": 448,
     "desktopPassed": "18 passed in synthetic desktop tests of the bound source commit",
     "releaseScriptOfflinePassed": "66 passed",
     "packagedIsolatedLaunch": true,
-    "publicUnauthenticatedEntries": ["chaoxing", "icourse", "zhihuishu"],
+    "publicUnauthenticatedEntries": [
+      "chaoxing",
+      "icourse",
+      "zhihuishu"
+    ],
     "releaseIdentityVerified": "not published; local portable candidate only",
     "installerSha256Verified": "not applicable: no installer built"
   },
@@ -28,6 +32,6 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests; external docs are synchronized from the later delivery documentation update without rebuilding the application. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer was built. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
+  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer was built. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
   "retained": true
 }
