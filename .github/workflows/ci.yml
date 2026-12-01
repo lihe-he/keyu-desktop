@@ -36,4 +36,10 @@ jobs:
         with:
           python-version: '3.13'
       - run: python -m pip install pytest==9.1.1
-      - run: python -m pytest tests/release -q
+      - run: python -m pytest tests/release/test_clean_windows_evidence.py -q
+      - run: python -m pytest tests/release/test_cleanup_generated.py -q
+      - run: python -m pytest tests/release/test_github_release.py -q
+      - run: python -m pytest tests/release/test_installer_selection.py -q
+      - run: python -m pytest tests/release/test_local_acceptance_launcher.py -q
+      - run: python -m pytest tests/release/test_source_bundle.py -q
+      - run: python -m pytest tests/release/test_stability_evidence.py -q
