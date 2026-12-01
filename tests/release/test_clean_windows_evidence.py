@@ -46,6 +46,13 @@ function Get-ChildItem {
         if ($m.registered) { [pscustomobject]@{ PSPath = 'SyntheticInstall' } }
     }
 }
+function Test-Path {
+    [CmdletBinding()]
+    param($LiteralPath,$PathType)
+    if ($LiteralPath -match '\AHK(?:CU|LM):\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\?\z') { return $true }
+    if ($null -eq $PathType) { return Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath }
+    return Microsoft.PowerShell.Management\Test-Path -LiteralPath $LiteralPath -PathType $PathType
+}
 function Get-ItemProperty {
     param($LiteralPath)
     if ($LiteralPath -eq 'EmptyUninstallKey') { return }
