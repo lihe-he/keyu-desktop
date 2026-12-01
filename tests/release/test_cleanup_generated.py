@@ -45,23 +45,28 @@ class CleanupGenerated(unittest.TestCase):
             (directory / filename).write_text(name, encoding='utf-8')
         (self.root / 'reports').mkdir()
         self.report_path = self.root / 'reports/manual-acceptance-candidate.json'
-        self.report_path.write_text(
-            '{"candidateKind":"development-candidate","candidate":"candidate-discard",'
-            '"sourceCommit":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",'
-            '"unpackedDirectory":"release/candidate-discard/win-unpacked",'
-            '"portableExecutableSha256":"' + ('a' * 64) + '","appAsarSha256":"' + ('b' * 64) + '"}',
-            encoding='utf-8',
-        )
+        self.report_path.write_text(json.dumps({
+            'candidateKind': 'development-candidate', 'candidate': 'candidate-discard',
+            'sourceCommit': 'a' * 40, 'unpackedDirectory': 'release/candidate-discard/win-unpacked',
+            'portableExecutableSha256': 'a' * 64, 'appAsarSha256': 'b' * 64,
+            'checks': {
+                'unitPassed': 412, 'build': 'passed', 'desktopPassed': 'passed',
+                'releaseScriptOfflinePassed': '63 passed', 'packagedIsolatedLaunch': True,
+                'publicUnauthenticatedEntries': ['chaoxing', 'icourse', 'zhihuishu'],
+            },
+        }), encoding='utf-8')
 
-    def run_cleanup(self, *arguments):
+    def run_cleanup(self, *arguments, input_text=None):
+        noninteractive = '-Confirm' not in arguments
         return subprocess.run(
-            [POWERSHELL, '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass',
-             '-File', str(self.script), *arguments],
+            [POWERSHELL, '-NoLogo', '-NoProfile', *(('-NonInteractive',) if noninteractive else ()),
+             '-ExecutionPolicy', 'Bypass', '-File', str(self.script), *arguments],
             capture_output=True,
             encoding='utf-8',
             errors='replace',
             timeout=30,
             check=False,
+            input=input_text,
         )
 
     def create_junction(self, junction, target):
@@ -87,6 +92,7 @@ class CleanupGenerated(unittest.TestCase):
         self.assertTrue((self.root / '.git/sentinel').is_file())
         self.assertTrue((self.root / 'node_modules/sentinel').is_file())
         self.assertEqual(json.loads(self.report_path.read_text(encoding='utf-8'))['candidateKind'], 'development-candidate')
+        self.assertEqual(list(self.report_path.parent.glob('.manual-acceptance-candidate.*.tmp')), [])
 
     def test_removes_only_generated_paths_and_preserves_selected_candidate(self):
         result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep')
@@ -106,6 +112,26 @@ class CleanupGenerated(unittest.TestCase):
         self.assertIsNone(report['candidate'])
         self.assertIsNone(report['unpackedDirectory'])
         self.assertFalse(report['retained'])
+        self.assertIsNone(report['checks']['unitPassed'])
+        self.assertFalse(report['checks']['packagedIsolatedLaunch'])
+        self.assertEqual(report['checks']['publicUnauthenticatedEntries'], [])
+        self.assertEqual(list(self.report_path.parent.glob('.manual-acceptance-candidate.*.tmp')), [])
+
+    def test_confirm_no_keeps_candidate_and_index_together(self):
+        result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep', '-Confirm', input_text='N\n')
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / 'release/candidate-discard/fixture.txt').is_file())
+        self.assertEqual(json.loads(self.report_path.read_text(encoding='utf-8'))['candidateKind'], 'development-candidate')
+
+    def test_confirm_yes_deletes_candidate_and_invalidates_index_together(self):
+        result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep', '-Confirm', input_text='Y\n')
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.root / 'release/candidate-discard').exists())
+        report = json.loads(self.report_path.read_text(encoding='utf-8-sig'))
+        self.assertEqual(report['candidateKind'], 'not-retained')
+        self.assertIsNone(report['unpackedDirectory'])
 
     def test_full_cleanup_removes_empty_release_root_only(self):
         result = self.run_cleanup()

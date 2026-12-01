@@ -78,6 +78,47 @@ it('explains when chapter controls exist but every address is rejected', async (
  expect((error as Error).message).not.toMatch(/https?:\/\/|example\.org|knowledgeid/)
 })
 
+it('rejects a chapter target sourced from a different allowed frame', async () => {
+ const source = 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=202'
+ const chapter = 'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301'
+ const frame = {
+  url: source,
+  detached: false,
+  framesInSubtree: [] as WebFrameMain[],
+ } as unknown as WebFrameMain & { framesInSubtree: WebFrameMain[] }
+ frame.framesInSubtree = [frame]
+ const contents = Object.assign(new EventEmitter(), {
+  mainFrame: frame,
+  isDestroyed: () => false,
+  isLoading: () => false,
+  executeJavaScriptInIsolatedWorld: vi.fn(async () => ({
+   url: source,
+   title: '脱敏课程目录',
+   login: 'unknown',
+   issue: null,
+   courses: [],
+   chapters: [{
+    title: '视频 外部来源', url: chapter, kind: 'video', locked: false, completion: 'unknown',
+    target: {selector: '.chapter_item', text: '视频 外部来源', index: 0, frameUrl: chapter},
+   }],
+   activeChapter: null,
+   completion: 'unknown',
+   media: null,
+  })),
+ }) as unknown as WebContents
+
+ const pageCheck = await new PlatformAdapter('chaoxing').checkPage(contents)
+ expect(pageCheck).toMatchObject({
+  chapterCandidates: 1,
+  usableChapters: 0,
+  chapterAddress: {rejectedChapterUrls: 0, rejectedFrameUrls: 1, noTarget: 0},
+  finding: 'chapter-address',
+ })
+ const error = await new PlatformAdapter('chaoxing').chapters(contents, course).then(() => null, (reason: unknown) => reason)
+ expect(error).toBeInstanceOf(Error)
+ expect((error as Error).message).toContain('地址或来源页面无法安全关联')
+})
+
 it('keeps signed context out of identities while counting all twelve chapters as usable', async () => {
  const jwt='abcdefghijklmnop.qrstuvwxyzabcdef.ghijklmnopqrstuv'
  document.body.innerHTML='<ul id="chapter-tree">'+Array.from({length:12},(_,index)=>`<li id="cur${301+index}" data-knowledgeid="${301+index}"><a href="https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=${301+index}&enc=${jwt}"><span class="chapter_title">视频 第${index+1}节</span></a></li>`).join('')+'</ul>'

@@ -148,7 +148,10 @@ export class PlatformAdapter {
    rejectedCandidates=probes.reduce((sum,p)=>sum+p.chapters.length,0)
    for(const p of probes)for(const c of p.chapters){
      const url=chapterIdentityUrl(this.platform,c.url),frameUrl=c.target?chapterIdentityUrl(this.platform,c.target.frameUrl):null
-     if(!url||(c.target&&!frameUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
+     const probeUrl=chapterIdentityUrl(this.platform,p.url)
+     // A target is only usable when it came from the frame that produced it.
+     // Other allowed platform frames can contain a different course or stale DOM.
+     if(!url||(c.target&&!frameUrl)||(c.target&&frameUrl!==probeUrl)||(!c.target&&!isPersistableCourseUrl(this.platform,c.url)))continue
      const target=c.target?{...c.target,frameUrl:frameUrl!}:undefined
      const id=fingerprint(JSON.stringify([course.id,c.title,url,target?.selector??'',target?.index??null,target?.frameUrl??'']))
      if(!output.has(id))output.set(id,{id,courseId:course.id,title:c.title,url,kind:c.kind,locked:c.locked,completion:c.completion,target})

@@ -121,8 +121,7 @@ if ($releaseExists) {
     }
 }
 
-function Invalidate-DeletedCandidateReport {
-    [CmdletBinding(SupportsShouldProcess = $true)]
+function Get-DeletedCandidateReportUpdate {
     param(
         [Parameter(Mandatory = $true)][System.Collections.Generic.List[string]]$DeletedPaths,
         [Parameter(Mandatory = $true)][string]$ProjectRoot
@@ -143,6 +142,10 @@ function Invalidate-DeletedCandidateReport {
     }
 
     $candidatePath = Resolve-FullPath (Join-Path $ProjectRoot ([string]$report.unpackedDirectory))
+    $releasePrefix = (Resolve-FullPath (Join-Path $ProjectRoot 'release')).TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
+    if (-not $candidatePath.StartsWith($releasePrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+        return
+    }
     $candidateDeleted = $false
     foreach ($deletedPath in $DeletedPaths) {
         $deletedPrefix = $deletedPath.TrimEnd([char[]]@([char]92, [char]47)) + [System.IO.Path]::DirectorySeparatorChar
@@ -150,6 +153,9 @@ function Invalidate-DeletedCandidateReport {
             $candidateDeleted = $true
             break
         }
+    }
+    if (-not $candidateDeleted) {
+        $candidateDeleted = -not (Test-Path -LiteralPath $candidatePath)
     }
     if (-not $candidateDeleted) {
         return
@@ -174,21 +180,47 @@ function Invalidate-DeletedCandidateReport {
     }
     Set-ReportProperty $report 'checkedAt' ([DateTime]::UtcNow.ToString('o'))
     Set-ReportProperty $report 'retained' $false
+    if ($report.PSObject.Properties.Name -contains 'checks') {
+        Set-ReportProperty $report.checks 'build' 'not run for a replacement candidate'
+        Set-ReportProperty $report.checks 'unitPassed' $null
+        Set-ReportProperty $report.checks 'desktopPassed' 'not run on a retained candidate'
+        Set-ReportProperty $report.checks 'releaseScriptOfflinePassed' 'not run on a retained candidate'
+        Set-ReportProperty $report.checks 'packagedIsolatedLaunch' $false
+        Set-ReportProperty $report.checks 'publicUnauthenticatedEntries' @()
+        Set-ReportProperty $report.checks 'releaseIdentityVerified' 'not applicable: candidate deleted'
+        Set-ReportProperty $report.checks 'installerSha256Verified' 'not applicable: candidate deleted'
+    }
     $message = 'The portable candidate was deleted by cleanup; build a new candidate deliberately before local acceptance.'
     Set-ReportProperty $report 'note' $message
 
-    if ($PSCmdlet.ShouldProcess($reportPath, '标记已删除的免安装候选')) {
-        $report | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $reportPath -Encoding UTF8
-        Write-Output "已标记候选索引：$reportPath"
-    }
+    return [pscustomobject]@{Path=$reportPath; Report=$report}
 }
 
-Invalidate-DeletedCandidateReport -DeletedPaths $deletionPaths -ProjectRoot $projectRoot
-
-foreach ($path in $deletionPaths) {
-    if ($PSCmdlet.ShouldProcess($path, "删除可重建产物")) {
-        Remove-Item -LiteralPath $path -Recurse -Force
-        Write-Output "已删除：$path"
+$reportUpdate = Get-DeletedCandidateReportUpdate -DeletedPaths $deletionPaths -ProjectRoot $projectRoot
+if ($deletionPaths.Count -gt 0) {
+    foreach ($path in $deletionPaths) {
+        Write-Output "计划清理：$path"
+    }
+    $action = "清理 $($deletionPaths.Count) 个生成目录，并同步失效已删除候选索引"
+    if ($PSCmdlet.ShouldProcess($projectRoot, $action)) {
+        if ($reportUpdate) {
+            $temporaryReport = Join-Path (Split-Path -Parent $reportUpdate.Path) ('.manual-acceptance-candidate.' + [guid]::NewGuid().ToString('N') + '.tmp')
+            $backupReport = "$temporaryReport.bak"
+            try {
+                $json = ConvertTo-Json -InputObject $reportUpdate.Report -Depth 20
+                [System.IO.File]::WriteAllText($temporaryReport, $json, [System.Text.UTF8Encoding]::new($false))
+                [System.IO.File]::Replace($temporaryReport, $reportUpdate.Path, $backupReport)
+                [System.IO.File]::Delete($backupReport)
+                Write-Output "已标记候选索引：$($reportUpdate.Path)"
+            } finally {
+                [System.IO.File]::Delete($temporaryReport)
+                [System.IO.File]::Delete($backupReport)
+            }
+        }
+        foreach ($path in $deletionPaths) {
+            Remove-Item -LiteralPath $path -Recurse -Force -Confirm:$false
+            Write-Output "已删除：$path"
+        }
     }
 }
 
@@ -196,8 +228,11 @@ if ((Test-Path -LiteralPath $releaseRoot -PathType Container) -and -not (Get-Chi
     $resolved = Resolve-FullPath $releaseRoot
     Assert-WithinProject $resolved $projectRoot
     Assert-NoReparsePointInTree $resolved
-    if ($PSCmdlet.ShouldProcess($resolved, "删除空的产物目录")) {
-        Remove-Item -LiteralPath $resolved -Force
+    if ($deletionPaths.Count -gt 0) {
+        Remove-Item -LiteralPath $resolved -Force -Confirm:$false
+        Write-Output "已删除：$resolved"
+    } elseif ($PSCmdlet.ShouldProcess($resolved, "删除空的产物目录")) {
+        Remove-Item -LiteralPath $resolved -Force -Confirm:$false
         Write-Output "已删除：$resolved"
     }
 }
