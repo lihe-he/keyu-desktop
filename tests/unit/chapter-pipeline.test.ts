@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks())
 
 it('keeps DOM candidates, normalized chapters, and page-check counts consistent', async () => {
+ document.body.insertAdjacentHTML('beforeend','<li dataname="zj"><a title="章节" data-url="https://private.example/chapter?token=never-return">章节</a></li><iframe id="frame_content-zj" src="https://private.example/frame?token=never-return"></iframe>')
  const rawProbe = await probeDocument(recipes.chaoxing)
  expect(rawProbe.chapters).toHaveLength(3)
  expect(rawProbe.chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节', '视频 外站章节'])
@@ -49,12 +50,13 @@ it('keeps DOM candidates, normalized chapters, and page-check counts consistent'
  const chapters = await adapter.chapters(contents, course)
 
  expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,chapterAddress:{rejectedChapterUrls:1,rejectedFrameUrls:0,noTarget:0},finding:null})
- expect(pageCheck).toMatchObject({chapterStructure:{navigation:false,navigationHasDataUrl:false,iframes:0,iframesWithSrc:0}})
+ expect(pageCheck).toMatchObject({chapterStructure:{navigation:true,navigationHasDataUrl:true,iframes:1,iframesWithSrc:1}})
  expect(chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节'])
  expect(chapters[0].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
  expect(chapters[1].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101')
  expect(JSON.stringify(chapters)).not.toMatch(/synthetic-context|synthetic-link|stuenc|enc=/)
  expect(JSON.stringify(pageCheck)).not.toMatch(/synthetic-context|synthetic-link|example\.org/)
+ expect(JSON.stringify(pageCheck)).not.toMatch(/private\.example|token=never-return|data-url|frame_content/)
  expect(pageCheck.frames).toEqual({eligible:1,ignored:0})
 })
 
