@@ -123,7 +123,7 @@ if ($releaseExists) {
 
 function Get-DeletedCandidateReportUpdate {
     param(
-        [Parameter(Mandatory = $true)][System.Collections.Generic.List[string]]$DeletedPaths,
+        [Parameter(Mandatory = $true)][AllowEmptyCollection()][System.Collections.Generic.List[string]]$DeletedPaths,
         [Parameter(Mandatory = $true)][string]$ProjectRoot
     )
 

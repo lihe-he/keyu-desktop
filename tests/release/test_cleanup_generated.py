@@ -94,6 +94,18 @@ class CleanupGenerated(unittest.TestCase):
         self.assertEqual(json.loads(self.report_path.read_text(encoding='utf-8'))['candidateKind'], 'development-candidate')
         self.assertEqual(list(self.report_path.parent.glob('.manual-acceptance-candidate.*.tmp')), [])
 
+    def test_whatif_with_only_kept_candidate_is_noop(self):
+        for name in ('.test-data', 'out', 'test-results', 'playwright-report'):
+            shutil.rmtree(self.root / name)
+        shutil.rmtree(self.root / 'release/candidate-discard')
+
+        result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep', '-WhatIf')
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / 'release/candidate-keep/nested/fixture.txt').is_file())
+        self.assertEqual(json.loads(self.report_path.read_text(encoding='utf-8'))['candidateKind'], 'development-candidate')
+        self.assertEqual(list(self.report_path.parent.glob('.manual-acceptance-candidate.*.tmp')), [])
+
     def test_removes_only_generated_paths_and_preserves_selected_candidate(self):
         result = self.run_cleanup('-KeepCandidate', 'release/candidate-keep')
 
