@@ -5,5 +5,6 @@ allowBuilds:
   electron-winstaller: false
 
 overrides:
+  cross-spawn: 7.1.0
   'app-builder-lib>minimatch': 11.0.1
   '@electron/universal>minimatch': 11.0.1
