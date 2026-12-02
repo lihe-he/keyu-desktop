@@ -6,7 +6,8 @@
       "test",
       "tests/e2e/desktop.spec.ts",
       "--project=desktop",
-      "--reporter=list,json"
+      "--workers=1",
+      "--reporter=json"
     ],
     "configFile": "D:\\Projects\\web项目\\campus-course-desktop\\playwright.config.ts",
     "rootDir": "D:/Projects/web项目/campus-course-desktop/tests/e2e",
@@ -86,9 +87,6 @@
     "quiet": false,
     "reporter": [
       [
-        "list"
-      ],
-      [
         "json"
       ]
     ],
@@ -127,12 +125,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4219,
+                  "duration": 3836,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:17.820Z",
+                  "startTime": "2026-12-02T06:42:47.008Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -142,7 +140,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-3f4f223b39ae59ec88e7",
           "file": "desktop.spec.ts",
-          "line": 19,
+          "line": 32,
           "column": 5
         },
         {
@@ -161,12 +159,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3366,
+                  "duration": 3445,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:22.085Z",
+                  "startTime": "2026-12-02T06:42:50.880Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -176,7 +174,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-d694955e01e585e3c064",
           "file": "desktop.spec.ts",
-          "line": 148,
+          "line": 161,
           "column": 5
         },
         {
@@ -195,12 +193,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2180,
+                  "duration": 1907,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:25.466Z",
+                  "startTime": "2026-12-02T06:42:54.334Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -210,7 +208,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-ebc5f8dfcdbde5815af5",
           "file": "desktop.spec.ts",
-          "line": 185,
+          "line": 198,
           "column": 5
         },
         {
@@ -229,12 +227,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2622,
+                  "duration": 2760,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:27.661Z",
+                  "startTime": "2026-12-02T06:42:56.253Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -244,7 +242,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-35281659da758a9d6641",
           "file": "desktop.spec.ts",
-          "line": 197,
+          "line": 210,
           "column": 5
         },
         {
@@ -263,12 +261,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2956,
+                  "duration": 2571,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:30.299Z",
+                  "startTime": "2026-12-02T06:42:59.020Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -278,7 +276,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-0d5a5de3850b74716083",
           "file": "desktop.spec.ts",
-          "line": 238,
+          "line": 252,
           "column": 5
         },
         {
@@ -297,12 +295,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2540,
+                  "duration": 1461,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:33.268Z",
+                  "startTime": "2026-12-02T06:43:01.598Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -312,7 +310,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-c9f5ffddf67f8342d5e5",
           "file": "desktop.spec.ts",
-          "line": 254,
+          "line": 268,
           "column": 5
         },
         {
@@ -331,12 +329,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1845,
+                  "duration": 1488,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:35.819Z",
+                  "startTime": "2026-12-02T06:43:03.066Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -346,7 +344,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-e981afba6724a0d3623e",
           "file": "desktop.spec.ts",
-          "line": 265,
+          "line": 279,
           "column": 5
         },
         {
@@ -365,12 +363,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2631,
+                  "duration": 1406,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:37.681Z",
+                  "startTime": "2026-12-02T06:43:04.563Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -380,7 +378,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-ab90dc06ee28ed70aa03",
           "file": "desktop.spec.ts",
-          "line": 280,
+          "line": 294,
           "column": 5
         },
         {
@@ -399,12 +397,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2905,
+                  "duration": 2019,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:40.330Z",
+                  "startTime": "2026-12-02T06:43:05.978Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -414,7 +412,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-dd96fd2013e4ab8c4768",
           "file": "desktop.spec.ts",
-          "line": 293,
+          "line": 307,
           "column": 5
         },
         {
@@ -433,12 +431,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 24025,
+                  "duration": 23279,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:48:43.255Z",
+                  "startTime": "2026-12-02T06:43:08.008Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -448,7 +446,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-f6f771ec1dfe2ed65cb3",
           "file": "desktop.spec.ts",
-          "line": 335,
+          "line": 349,
           "column": 5
         },
         {
@@ -467,12 +465,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 4640,
+                  "duration": 3807,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:07.297Z",
+                  "startTime": "2026-12-02T06:43:31.296Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -482,7 +480,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-d41a4bf3eb9723d5bf47",
           "file": "desktop.spec.ts",
-          "line": 410,
+          "line": 424,
           "column": 5
         },
         {
@@ -501,12 +499,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2773,
+                  "duration": 2443,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:11.962Z",
+                  "startTime": "2026-12-02T06:43:35.113Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -516,7 +514,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-20ae6ff3fe08393460e4",
           "file": "desktop.spec.ts",
-          "line": 434,
+          "line": 471,
           "column": 5
         },
         {
@@ -535,12 +533,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5699,
+                  "duration": 5404,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:14.747Z",
+                  "startTime": "2026-12-02T06:43:37.565Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -550,7 +548,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-3565153f693314a91a3f",
           "file": "desktop.spec.ts",
-          "line": 457,
+          "line": 494,
           "column": 5
         },
         {
@@ -569,12 +567,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2059,
+                  "duration": 1844,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:20.464Z",
+                  "startTime": "2026-12-02T06:43:42.978Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -584,7 +582,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-9dac9b730ab4e024d71a",
           "file": "desktop.spec.ts",
-          "line": 477,
+          "line": 514,
           "column": 5
         },
         {
@@ -603,12 +601,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 6589,
+                  "duration": 6327,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:22.538Z",
+                  "startTime": "2026-12-02T06:43:44.831Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -618,7 +616,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-07af11743987532b77bc",
           "file": "desktop.spec.ts",
-          "line": 506,
+          "line": 543,
           "column": 5
         },
         {
@@ -637,12 +635,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 7147,
+                  "duration": 6703,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:29.137Z",
+                  "startTime": "2026-12-02T06:43:51.167Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -652,7 +650,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-1ce6e572e733c47291a9",
           "file": "desktop.spec.ts",
-          "line": 532,
+          "line": 569,
           "column": 5
         },
         {
@@ -671,12 +669,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2958,
+                  "duration": 2969,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:36.300Z",
+                  "startTime": "2026-12-02T06:43:57.878Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -686,7 +684,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-c2362f8b7755bbb719bd",
           "file": "desktop.spec.ts",
-          "line": 564,
+          "line": 601,
           "column": 5
         },
         {
@@ -705,12 +703,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 22420,
+                  "duration": 22550,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-12-02T04:49:39.280Z",
+                  "startTime": "2026-12-02T06:44:00.857Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -720,7 +718,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-b7b4be86b47c82c22b39",
           "file": "desktop.spec.ts",
-          "line": 587,
+          "line": 624,
           "column": 5
         }
       ]
@@ -728,8 +726,8 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-12-02T04:48:16.915Z",
-    "duration": 104816.965,
+    "startTime": "2026-12-02T06:42:46.546Z",
+    "duration": 96895.293,
     "expected": 18,
     "skipped": 0,
     "unexpected": 0,

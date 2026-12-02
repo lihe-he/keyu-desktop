@@ -14,7 +14,7 @@
     "typecheck": "passed in source tree",
     "build": "passed for the bound source commit",
     "unitPassed": 456,
-    "desktopPassed": "17 passed in the full regression; the outdated page-check text assertion was updated and passed in a focused rerun; the full suite was not rerun",
+    "desktopPassed": "18 passed in the full regression on 2026-12-02; 0 failed, skipped, or flaky; the manual-input and window-size E2E now verify native focus, visibility, and actual window dimensions",
     "releaseScriptOfflinePassed": "66 passed",
     "packagedIsolatedLaunch": true,
     "publicUnauthenticatedEntries": [

@@ -13,6 +13,19 @@ const env=()=>{const e:NodeJS.ProcessEnv={...process.env,CAMPUS_TEST_MODE:'1',CA
 async function launch(){app=await electron.launch({args:['.'],env:env()});page=await app.firstWindow();await page.waitForFunction(()=>!!window.campus);return page}
 async function command(c:Command):Promise<any>{const r=await page.evaluate(c=>window.campus.command(c),c);if(!r.ok)throw new Error(r.error);return r.data}
 async function snapshot():Promise<Snapshot>{return page.evaluate(async()=>{const r=await window.campus.snapshot();if(!r.ok)throw Error(r.error);return r.data})}
+async function resizeMainWindow(width:number,height:number):Promise<void>{
+ await app.evaluate(({BrowserWindow},size)=>{
+  const window=BrowserWindow.getAllWindows().find(candidate=>candidate.getTitle()==='网课助手')
+  if(!window)throw new Error('The application window was not found')
+  if(window.isMinimized())window.restore()
+  if(window.isMaximized())window.unmaximize()
+  window.show();window.setSize(size.width,size.height);window.focus()
+ },{width,height})
+ await expect.poll(()=>app.evaluate(({BrowserWindow},size)=>{
+  const actual=BrowserWindow.getAllWindows().find(window=>window.getTitle()==='网课助手')?.getSize()
+  return !!actual&&Math.abs(actual[0]-size.width)<=8&&Math.abs(actual[1]-size.height)<=8
+ },{width,height})).toBe(true)
+}
 test.beforeEach(async()=>{data=await createTestDataDirectory('e2e');await launch()})
 test.afterEach(async()=>{await app?.close();if(data){const ownedDirectory=data;data='';await removeTestDataDirectory(ownedDirectory)}})
 
@@ -414,14 +427,37 @@ test('autoplay denial can hand off to a real click on the original iframe player
  expect(initial).toMatchObject({clicked:false,paused:true,time:0})
  await arm()
  expect(await fixturePlayerState(a.id)).toEqual(initial)
+ await app.evaluate(({BrowserWindow})=>{
+  const window=BrowserWindow.getAllWindows().find(candidate=>candidate.getTitle()==='网课助手')
+  if(!window)throw new Error('The application window was not found')
+  if(window.isMinimized())window.restore()
+  window.show();window.focus()
+ })
+ await expect.poll(async()=>app.evaluate(async({BrowserWindow},id)=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const runtime=(globalThis as any).__campusTest.runtime,view=runtime.info().find((item:any)=>item.accountId===id)
+  const contents=runtime.contentsFor(id),window=BrowserWindow.getAllWindows().find((candidate:any)=>candidate.getTitle()==='网课助手')
+  const child=window?.contentView.children.find((item:any)=>item.webContents===contents),bounds=child?.getBounds()
+  return {windowVisible:!!window?.isVisible()&&!window.isMinimized(),viewVisible:view?.visible,bounds:!!bounds&&bounds.width>0&&bounds.height>0}
+ },a.id)).toEqual({windowVisible:true,viewVisible:true,bounds:true})
  await app.evaluate(async({BrowserWindow},id)=>{
   await new Promise<void>(resolve=>setImmediate(resolve))
-  const wc=(globalThis as any).__campusTest.runtime.contentsFor(id)
+  const runtime=(globalThis as any).__campusTest.runtime,wc=runtime.contentsFor(id)
+  if(!runtime.info().some((item:any)=>item.accountId===id&&item.visible))throw new Error('The platform page is not visible for manual playback')
   const frame=wc.mainFrame.framesInSubtree.find((f:any)=>f.url.endsWith('/fixture-player'))
   const outer=await wc.executeJavaScript(`document.querySelector('iframe[title="测试播放器"]').getBoundingClientRect().toJSON()`)
   const button=await frame.executeJavaScript(`document.querySelector('button').getBoundingClientRect().toJSON()`)
   const point={x:Math.round(outer.x+button.x+button.width/2),y:Math.round(outer.y+button.y+button.height/2)}
-  BrowserWindow.getAllWindows()[0].focus();wc.focus()
+  const window=BrowserWindow.getAllWindows().find((candidate:any)=>candidate.getTitle()==='网课助手')
+  if(!window)throw new Error('The application window was not found')
+  if(window.isMinimized())window.restore()
+  window.show();window.focus();wc.focus()
+  if(!window.isVisible()||window.isMinimized())throw new Error('The platform page is not visible for manual playback')
+  const child=window.contentView.children.find((view:any)=>view.webContents===wc),bounds=child?.getBounds()
+  if(!bounds||bounds.width<1||bounds.height<1)throw new Error('The platform page has no visible bounds')
+  const target=await frame.executeJavaScript(`(()=>{const r=document.querySelector('button').getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.id})()`)
+  if(target!=='native-play')throw new Error('The trusted click target is not the fixture player button')
+  wc.sendInputEvent({type:'mouseMove',...point})
   wc.sendInputEvent({type:'mouseDown',button:'left',clickCount:1,...point})
   wc.sendInputEvent({type:'mouseUp',button:'left',clickCount:1,...point})
  },a.id)
@@ -520,15 +556,15 @@ test('all six pages operate through the UI, with safe modals and native view lif
  await page.screenshot({path:testInfo.outputPath('06-workbench.png')})
  await expect.poll(async()=>(await snapshot()).tasks[0].playbackState).toBe('playing');
  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});await page.waitForTimeout(400)
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1080,720));await expect.poll(async()=>page.evaluate(()=>window.innerWidth)).toBeLessThan(1100);await expect.poll(async()=>{
+ await resizeMainWindow(1080,720);await expect.poll(async()=>page.evaluate(()=>window.innerWidth)).toBeLessThan(1100);await expect.poll(async()=>{
   const host=await page.getByTestId('browser-host').boundingBox(),outline=await page.locator('#workbench-chapters').boundingBox();return !!host&&!!outline&&host.width>400&&host.x+host.width<=outline.x+2;
  }).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
  await expect.poll(async()=>app.evaluate(async({BrowserWindow})=>{await new Promise<void>(resolve=>setImmediate(resolve));const t=(globalThis as any).__campusTest;const w=BrowserWindow.getAllWindows()[0];const active=t.store.tasks().find((t:any)=>t.status==='running');const wc=t.runtime.contentsFor(active.accountId);const child=w.contentView.children.find((v:any)=>v.webContents===wc);const b=child?.getBounds();return !!b&&b.width>400&&b.x+b.width<850})).toBe(true);
- await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1340,880));
+ await resizeMainWindow(1340,880)
 
 
  const id=(await snapshot()).tasks[0].id;await page.getByRole('button',{name:'在工作台暂停任务',exact:true}).click();await expect(page.getByRole('heading',{name:'任务已保留，页面已释放'})).toBeVisible();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);expect((await snapshot()).views).toHaveLength(0);await command({type:'course.open',courseId:(await snapshot()).tasks.find(t=>t.id===id)!.courseId});await nav.getByRole('button',{name:'任务中心',exact:true}).click();await page.getByRole('button',{name:'确认恢复'}).click();await expect.poll(async()=>(await snapshot()).tasks.find(t=>t.id===id)?.status).toBe('running');await page.getByRole('button',{name:'查看平台页面'}).click();await expect(page.locator('h1')).toHaveText('学习工作台');await expect(page.locator('.address-pill')).toContainText('任务页面');await expect(page.getByTestId('player-observation')).toContainText('播放器正在播放');await command({type:'task.pause',taskId:id});await nav.getByRole('button',{name:'记录与设置',exact:true}).click();await page.screenshot({path:testInfo.outputPath('07-settings.png')});
- await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows().find(w=>w.getTitle()==='网课助手')?.setSize(1080,720)});await page.screenshot({path:testInfo.outputPath('08-small-window.png')});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(errors).toEqual([])
+ await resizeMainWindow(1080,720);await page.screenshot({path:testInfo.outputPath('08-small-window.png')});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(errors).toEqual([])
 })
 test('login expiry pauses only one lane; sleep and abrupt exit require confirmation',async()=>{
  const first=await prepare(),second=await prepare('icourse');await command({type:'queue.start',platform:'chaoxing'});await command({type:'queue.start',platform:'icourse'});
