@@ -6,9 +6,9 @@ import { aiConnectionSchema, aiKeySchema, aiProtocolSchema } from '../../shared/
 import { aiEndpoint, buildAiRequest, readAiText } from './ai-protocols'
 
 interface KeyStorage {
- isEncryptionAvailable(): boolean
+ isAsyncEncryptionAvailable(): Promise<boolean>
  encryptString(value: string): Promise<Buffer>
- decryptString(value: Buffer): Promise<string>
+ decryptString(value: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>
 }
 
 const responseByteLimit = 256 * 1024
@@ -145,7 +145,7 @@ export class AiAssistant {
    let encryptedKey = previous?.baseUrl === baseUrl ? previous.encryptedKey : undefined
    if (apiKey) {
     try {
-     if (!this.keyStorage.isEncryptionAvailable()) throw new Error()
+     if (!await this.keyStorage.isAsyncEncryptionAvailable()) throw new Error()
      encryptedKey = (await this.keyStorage.encryptString(JSON.stringify({ protocol, baseUrl, apiKey }))).toString('base64')
     } catch { throw new Error('系统加密不可用，无法保存 API 密钥。可以改用无需密钥的本地模型。') }
    }
@@ -168,7 +168,10 @@ export class AiAssistant {
  private async keyFor(protocol: AiProtocol, settings: StoredConnection): Promise<string | undefined> {
   if (!settings.encryptedKey) return undefined
   try {
-   const value = boundKeySchema.parse(JSON.parse(await this.keyStorage.decryptString(Buffer.from(settings.encryptedKey, 'base64'))))
+   const encryptedKey = Buffer.from(settings.encryptedKey, 'base64')
+   let decryptedKey = await this.keyStorage.decryptString(encryptedKey)
+   if (decryptedKey.shouldReEncrypt) decryptedKey = await this.keyStorage.decryptString(encryptedKey)
+   const value = boundKeySchema.parse(JSON.parse(decryptedKey.result))
    // The single-protocol prototype bound keys to the Chat Completions address only.
    if ((value.protocol ?? defaultAiProtocol) === protocol && value.baseUrl === settings.baseUrl) return value.apiKey
   } catch {}

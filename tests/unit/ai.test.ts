@@ -41,13 +41,13 @@ describe('AI connection and request boundary', () => {
   file = join(directory, 'ai-provider.json')
   const references = new Map<string, string>()
   keyStorage = {
-   isEncryptionAvailable: () => true,
+   isAsyncEncryptionAvailable: async () => true,
    async encryptString(value: string) {
     const reference = randomUUID()
     references.set(reference, value)
     return Buffer.from(reference)
    },
-   decryptString: async value => references.get(value.toString()) ?? ''
+   decryptString: async value => ({ result: references.get(value.toString()) ?? '', shouldReEncrypt: false })
   }
   assistant = new AiAssistant(file, keyStorage)
  })
@@ -141,6 +141,30 @@ describe('AI connection and request boundary', () => {
   expect(new Headers(fetchModel.mock.calls[1][1]?.headers).has('Authorization')).toBe(false)
  })
 
+ it('retries decryption when safeStorage signals a key rotation', async () => {
+  const encryptedKey = Buffer.from('legacy-ciphertext')
+  const decryptedKey = JSON.stringify({ protocol: chat, baseUrl: provider.baseUrl, apiKey: fixtureKey })
+  const decryptString = vi.fn()
+   .mockResolvedValueOnce({ result: 'stale result', shouldReEncrypt: true })
+   .mockResolvedValueOnce({ result: decryptedKey, shouldReEncrypt: false })
+  const rotatingStorage = { ...keyStorage, decryptString }
+  const rotatingAssistant = new AiAssistant(file, rotatingStorage)
+  await rotatingAssistant.configure(chat, provider)
+  await writeFile(file, JSON.stringify({
+   version: 2,
+   selectedProtocol: chat,
+   connections: { [chat]: { ...provider, encryptedKey: encryptedKey.toString('base64') } }
+  }), 'utf8')
+  const fetchModel = vi.fn<typeof fetch>().mockResolvedValue(Response.json(chatPayload))
+  vi.stubGlobal('fetch', fetchModel)
+
+  await expect(rotatingAssistant.test(chat)).resolves.toBeNull()
+  expect(decryptString).toHaveBeenCalledTimes(2)
+  expect(decryptString).toHaveBeenNthCalledWith(1, encryptedKey)
+  expect(decryptString).toHaveBeenNthCalledWith(2, encryptedKey)
+  expect(new Headers(fetchModel.mock.calls[0][1]?.headers).get('Authorization')).toBe(`Bearer ${fixtureKey}`)
+ })
+
  it.each(replyFixtures)('sends and reads text with $protocol without forwarding session data', async ({ protocol, path, body, payload }) => {
   await assistant.configure(protocol, provider, fixtureKey)
   const fetchModel = vi.fn<typeof fetch>().mockResolvedValue(Response.json(payload))
@@ -175,7 +199,7 @@ describe('AI connection and request boundary', () => {
  })
 
  it('does not save plaintext when system key protection is unavailable', async () => {
-  const unavailable = new AiAssistant(file, { isEncryptionAvailable: () => false, encryptString: vi.fn(), decryptString: vi.fn() })
+  const unavailable = new AiAssistant(file, { isAsyncEncryptionAvailable: async () => false, encryptString: vi.fn(), decryptString: vi.fn() })
   await expect(unavailable.configure(chat, provider, fixtureKey)).rejects.toThrow('系统加密不可用')
   expect((await unavailable.settings()).connections).toEqual({})
   expect((await unavailable.configure(chat, provider)).connections[chat]).toMatchObject({ hasKey: false })

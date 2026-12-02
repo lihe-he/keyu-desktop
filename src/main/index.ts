@@ -32,8 +32,8 @@ async function boot():Promise<void>{
  const store=new Store(join(app.getPath('userData'),'campus.sqlite3'))
  let intervalsPrunedThrough=localDayStart(Date.now());store.pruneIntervalsBefore(intervalsPrunedThrough)
  const ai=new AiAssistant(join(app.getPath('userData'),'ai-provider.json'),{
-  isEncryptionAvailable:()=>safeStorage.isEncryptionAvailable()&&(process.platform!=='linux'||safeStorage.getSelectedStorageBackend()!=='basic_text'),
-   encryptString:value=>safeStorage.encryptStringAsync(value),decryptString:async value=>(await safeStorage.decryptStringAsync(value)).result
+  isAsyncEncryptionAvailable:()=>safeStorage.isAsyncEncryptionAvailable(),
+  encryptString:value=>safeStorage.encryptStringAsync(value),decryptString:value=>safeStorage.decryptStringAsync(value)
  })
  const icon=join(__dirname,'../../resources/icon.png')
  const window=new BrowserWindow({width:1340,height:880,minWidth:1080,minHeight:720,show:false,backgroundColor:'#f6f8fb',title:'网课助手',autoHideMenuBar:true,icon,webPreferences:{preload:join(__dirname,'../preload/index.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:!app.isPackaged}})
