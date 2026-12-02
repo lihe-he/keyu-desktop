@@ -1,0 +1,23 @@
+{
+  "kind": "desktop-e2e-run",
+  "date": "2026-12-02",
+  "command": "pnpm test:e2e",
+  "suite": "tests/e2e/desktop.spec.ts",
+  "result": {
+    "passed": 17,
+    "failed": 1,
+    "skipped": 0,
+    "retries": 0
+  },
+  "failure": {
+    "test": "successive normal course new-window links navigate each platform account view",
+    "error": "This database connection is busy executing a query",
+    "location": "runtime test-hook read of BrowserRuntime.contentsFor during the cross-platform navigation check",
+    "rootCause": "unconfirmed"
+  },
+  "notes": [
+    "The chapter page-check diagnostic E2E passed during this run.",
+    "The full suite was not rerun; see reports/e2e-results.json for an earlier 18-test pass, not this run.",
+    "No replacement application candidate or installer was built after this run."
+  ]
+}

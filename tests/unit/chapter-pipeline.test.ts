@@ -124,6 +124,46 @@ it('rejects a chapter target sourced from a different allowed frame', async () =
  expect((error as Error).message).toContain('地址不可用 0 · 来源页面不符 1 · 课程标识不符 0')
 })
 
+it('counts an invalid chapter address before checking its source frame', async () => {
+ const source = 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=202'
+ const frame = {
+  url: source,
+  detached: false,
+  framesInSubtree: [] as WebFrameMain[],
+ } as unknown as WebFrameMain & { framesInSubtree: WebFrameMain[] }
+ frame.framesInSubtree = [frame]
+ const contents = Object.assign(new EventEmitter(), {
+  mainFrame: frame,
+  isDestroyed: () => false,
+  isLoading: () => false,
+  executeJavaScriptInIsolatedWorld: vi.fn(async () => ({
+   url: source,
+   title: '测试页面',
+   login: 'unknown',
+   issue: null,
+   courses: [],
+   chapters: [{
+    title: '外站章节', url: 'https://example.org/chapter', kind: 'video', locked: false, completion: 'unknown',
+    target: {selector: '.chapter_item', text: '外站章节', index: 0, frameUrl: 'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101'},
+   }],
+   activeChapter: null,
+   completion: 'unknown',
+   media: null,
+  })),
+ }) as unknown as WebContents
+
+ const pageCheck = await new PlatformAdapter('chaoxing').checkPage(contents)
+ expect(pageCheck).toMatchObject({
+  chapterCandidates: 1,
+  usableChapters: 0,
+  chapterAddress: {rejectedChapterUrls: 1, rejectedFrameUrls: 0, rejectedCourseUrls: 0, noTarget: 0},
+  finding: 'chapter-address',
+ })
+ const error = await new PlatformAdapter('chaoxing').chapters(contents, course).then(() => null, (reason: unknown) => reason)
+ expect(error).toBeInstanceOf(Error)
+ expect((error as Error).message).toContain('地址不可用 1 · 来源页面不符 0 · 课程标识不符 0')
+})
+
 it('counts only chapters matching the selected course as usable', async () => {
  const source = 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
  const otherChapter = 'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=202&knowledgeid=301'

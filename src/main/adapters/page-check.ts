@@ -45,7 +45,7 @@ export function summarizePage(platform: PlatformId, frames: PageCheckFrames, pro
    if (chapter.target) {
     const frameUrl = chapterIdentityUrl(platform, chapter.target.frameUrl)
     if (chapterUrl === null) chapterAddress.rejectedChapterUrls++
-    if (frameUrl === null || probeUrl === null || frameUrl !== probeUrl) chapterAddress.rejectedFrameUrls++
+    else if (frameUrl === null || probeUrl === null || frameUrl !== probeUrl) chapterAddress.rejectedFrameUrls++
     usable=chapterUrl!==null&&frameUrl!==null&&frameUrl===probeUrl
    } else {
     chapterAddress.noTarget++
