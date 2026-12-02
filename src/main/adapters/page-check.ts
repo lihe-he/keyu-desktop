@@ -1,6 +1,6 @@
-import type { PlatformId } from '../../shared/contracts'
+import type { Course, PlatformId } from '../../shared/contracts'
 import type { PageCheckChapterAddress, PageCheckFinding, PageCheckFrames, PageCheckLayout, PageCheckResult } from '../../shared/page-check'
-import { chapterIdentityUrl, courseIdentityUrl, isAllowedUrl, isPersistableCourseUrl } from '../core/security'
+import { chapterIdentityUrl, chapterMatchesCourse, courseIdentityUrl, isAllowedUrl, isPersistableCourseUrl } from '../core/security'
 import type { PageProbe } from './types'
 
 export function videoCount(probe: PageProbe): number {
@@ -16,11 +16,11 @@ function chaoxingLayout(rawUrl: string): PageCheckLayout | undefined {
  if (pathname.endsWith('/knowledge/cards')) return 'chaoxing-lesson-frame'
 }
 
-export function summarizePage(platform: PlatformId, frames: PageCheckFrames, probes: PageProbe[]): PageCheckResult {
+export function summarizePage(platform: PlatformId, frames: PageCheckFrames, probes: PageProbe[], course?:Course): PageCheckResult {
  // Project known facts into new values; never serialize an input probe or its strings.
  const layouts = new Set<PageCheckLayout>(), courses = new Set<string>()
  let chapterCandidates = 0, usableChapters = 0, visibleVideos = 0
- const chapterAddress: PageCheckChapterAddress = { rejectedChapterUrls: 0, rejectedFrameUrls: 0, noTarget: 0 }
+ const chapterAddress: PageCheckChapterAddress = { rejectedChapterUrls: 0, rejectedFrameUrls: 0, rejectedCourseUrls: 0, noTarget: 0 }
  const chapterStructure = { navigation: false, navigationHasDataUrl: false, iframes: 0, iframesWithSrc: 0 }
  for (const probe of probes) {
   if (platform === 'chaoxing') {
@@ -41,16 +41,21 @@ export function summarizePage(platform: PlatformId, frames: PageCheckFrames, pro
   const probeUrl = chapterIdentityUrl(platform, probe.url)
   for (const chapter of probe.chapters) {
    const chapterUrl = chapterIdentityUrl(platform, chapter.url)
+   let usable=false
    if (chapter.target) {
     const frameUrl = chapterIdentityUrl(platform, chapter.target.frameUrl)
     if (chapterUrl === null) chapterAddress.rejectedChapterUrls++
     if (frameUrl === null || probeUrl === null || frameUrl !== probeUrl) chapterAddress.rejectedFrameUrls++
-    if (chapterUrl !== null && frameUrl !== null && frameUrl === probeUrl) usableChapters++
+    usable=chapterUrl!==null&&frameUrl!==null&&frameUrl===probeUrl
    } else {
     chapterAddress.noTarget++
-    if (isPersistableCourseUrl(platform, chapter.url)) usableChapters++
-    else chapterAddress.rejectedChapterUrls++
+    usable=isPersistableCourseUrl(platform, chapter.url)
+    if(!usable)chapterAddress.rejectedChapterUrls++
    }
+   if(usable&&course){
+    if(!chapterMatchesCourse(platform,course.url,chapter.url)||!chapterMatchesCourse(platform,course.url,chapter.target?.frameUrl??probe.url))chapterAddress.rejectedCourseUrls++
+    else usableChapters++
+   }else if(usable)usableChapters++
   }
   visibleVideos += videoCount(probe)
  }
@@ -68,5 +73,5 @@ export function summarizePage(platform: PlatformId, frames: PageCheckFrames, pro
  else if (layouts.has('chaoxing-course') && !chapterCandidates && !visibleVideos) finding = 'no-chapters'
  else if (!courses.size && !chapterCandidates && !visibleVideos) finding = 'no-known-structure'
 
- return { status: 'read', frames, layouts: [...layouts], courses: courses.size, chapterCandidates, usableChapters, chapterAddress, chapterStructure, visibleVideos, finding }
+ return { status: 'read', frames, layouts: [...layouts], courses: courses.size, chapterCandidates, usableChapters, courseChecked:Boolean(course), chapterAddress, chapterStructure, visibleVideos, finding }
 }

@@ -22,7 +22,7 @@ const findingLabels: Record<PageCheckFinding, string> = {
  login: '检测到登录界面，请在平台原页登录。', verification: '检测到验证提示，请在平台原页处理。',
  'multiple-videos': '检测到多个可见视频，无法确认当前播放器。', 'player-error': '播放器报告错误。',
  'page-prompt': '检测到平台提示或章节状态不明确，请核对原页。',
- 'chapter-address': '找到了章节控件，但其地址或来源不符合读取条件。',
+ 'chapter-address': '找到了章节控件，但地址、来源或课程标识不符合读取条件。',
  'no-chapters': '已进入课程页，但未找到可识别的章节。',
  'no-known-structure': '未找到可识别的课程、章节或视频。'
 }
@@ -40,8 +40,8 @@ const text = computed(() => {
  if (result.frames) lines.push(`平台页面：${result.frames.eligible} 个，未检查的其他框架：${result.frames.ignored} 个`)
  if (result.status === 'read') lines.push(
   `识别到：${result.layouts.map(layout => layoutLabels[layout]).join('、') || '未知布局'}`,
-  `课程 ${result.courses} · 章节候选 ${result.chapterCandidates} · 地址可用于读取的章节 ${result.usableChapters} · 可见视频 ${result.visibleVideos}`,
-  ...(result.chapterCandidates ? [`章节地址拒绝 ${result.chapterAddress.rejectedChapterUrls} · 来源框架拒绝 ${result.chapterAddress.rejectedFrameUrls} · 无目标 ${result.chapterAddress.noTarget}`] : []),
+  `课程 ${result.courses} · 章节候选 ${result.chapterCandidates} · ${result.courseChecked ? `课程归属已核验可读取章节 ${result.usableChapters}` : `地址/来源可用候选 ${result.usableChapters}（课程归属未核验）`} · 可见视频 ${result.visibleVideos}`,
+  ...(result.chapterCandidates ? [`章节地址拒绝 ${result.chapterAddress.rejectedChapterUrls} · 来源框架拒绝 ${result.chapterAddress.rejectedFrameUrls} · 课程标识拒绝 ${result.chapterAddress.rejectedCourseUrls} · 无目标 ${result.chapterAddress.noTarget}`] : []),
   ...(report.platform === 'chaoxing' ? [`目录线索：章节导航 ${result.chapterStructure.navigation ? '存在' : '未见'} · data-url ${result.chapterStructure.navigationHasDataUrl ? '存在' : '未见'} · 章节 iframe ${result.chapterStructure.iframes}（含 src 属性 ${result.chapterStructure.iframesWithSrc}）`] : []),
   ...(result.finding ? [findingLabels[result.finding]] : [])
  )

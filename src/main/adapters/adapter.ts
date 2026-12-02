@@ -6,29 +6,10 @@ import type { PageProbe, ProbeOperation } from './types'
 import { recipes } from './recipes'
 import { probeDocument } from './probe'
 import { summarizePage, videoCount } from './page-check'
-import { chapterIdentityUrl, fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
+import { chapterIdentityUrl, chapterMatchesCourse, fingerprint, isAllowedUrl, isPersistableCourseUrl, courseIdentityUrl, isDirectoryCourse } from '../core/security'
 import { ManualPlaybackRequired } from '../core/playback'
 const targetSchema=z.object({selector:z.string().max(120),text:z.string().max(180),index:z.number().int().min(0).max(1000),frameUrl:z.string().max(8192)})
 const item=z.object({title:z.string().min(1).max(180),url:z.string().max(8192),completion:z.enum(['complete','incomplete','unknown']),locked:z.boolean(),kind:z.enum(['video','manual','unknown']),target:targetSchema.optional()})
-function chapterMatchesCourse(platform:PlatformId,courseUrl:string,candidateUrl:string):boolean {
- if(platform!=='chaoxing')return true
- try {
-  const course=new URL(courseUrl),candidate=new URL(candidateUrl)
-  const v24=isDirectoryCourse(platform,courseUrl)
-  const keys=v24?['courseid','clazzid']:['courseid','clazzid','cpi']
-  for(const key of keys){
-   const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
-   const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
-   if(expected.length>1||actual.length>1||(expected.length===1&&(actual.length!==1||expected[0]!==actual[0])))return false
-  }
-  if(v24){
-   const expected=[...course.searchParams.entries()].filter(([name])=>name.toLowerCase()==='cpi').map(([,value])=>value)
-   const actual=[...candidate.searchParams.entries()].filter(([name])=>name.toLowerCase()==='cpi').map(([,value])=>value)
-   if(actual.length>1||(actual.length===1&&(expected.length!==1||actual[0]!==expected[0])))return false
-  }
-  return true
- }catch{return false}
-}
 const schema=z.object({activeChapter:z.string().max(180).nullable(),activeTarget:targetSchema.nullable().optional(),url:z.string().max(8192),title:z.string().max(180),login:z.enum(['unknown','logged-in','logged-out','attention']),issue:z.string().max(300).nullable(),courses:z.array(item).max(300),chapters:z.array(item).max(500),chapterStructure:z.object({navigation:z.boolean(),navigationHasDataUrl:z.boolean(),iframes:z.number().int().min(0).max(1000),iframesWithSrc:z.number().int().min(0).max(1000)}).optional(),completion:z.enum(['complete','incomplete','unknown']),visibleVideos:z.number().int().min(0).max(1000).optional(),media:z.object({state:z.enum(['playing','paused','ended','buffering']),currentTime:z.number().min(0),duration:z.number().min(0),error:z.boolean()}).nullable()})
  .refine(probe=>probe.visibleVideos===undefined||(probe.visibleVideos===1)===Boolean(probe.media))
 const frameLimit=20
@@ -91,9 +72,9 @@ export class PlatformAdapter {
  async read(contents: WebContents): Promise<PageProbe[]> {
   return this.withReadFrames(contents,frames=>frames.map(({probe})=>probe))
  }
- async checkPage(contents: WebContents): Promise<PageCheckResult> {
+ async checkPage(contents: WebContents, course?:Course): Promise<PageCheckResult> {
   if(contents.isLoading())return {status:'loading',frames:null}
-  try{return await this.withReadFrames(contents,(frames,counts)=>summarizePage(this.platform,counts,frames.map(({probe})=>probe)))}
+  try{return await this.withReadFrames(contents,(frames,counts)=>summarizePage(this.platform,counts,frames.map(({probe})=>probe),course))}
   catch(error){if(error instanceof FrameReadError)return {status:error.status,frames:error.frames};throw error}
  }
  async play(contents: WebContents, task: Task, enable: (target: PlaybackFrame) => void): Promise<void> {

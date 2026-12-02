@@ -448,11 +448,13 @@ export class BrowserRuntime implements PlaybackRuntime {
   const entry=this.entries.get(platform)
   if(!entry||entry.accountId!==accountId||this.displayed!==platform||entry.view.webContents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
   const contents=entry.view.webContents,revision=entry.documentRevision,generation=entry.generation
-  const result=await this.adapter(platform).checkPage(contents)
+  const matching=courses.filter(course=>course.accountId===accountId&&course.platform===platform&&this.showsCourse(entry,course))
+  const selected=entry.browsingCourseId?matching.find(course=>course.id===entry.browsingCourseId):undefined
+  const course=selected??(matching.length===1?matching[0]:undefined)
+  const result=await this.adapter(platform).checkPage(contents,course)
   if(this.entries.get(platform)!==entry||this.displayed!==platform||contents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
   const changed=entry.documentRevision!==revision||entry.generation!==generation||result.status==='changed'
-  const matchingCourses=changed?0:courses.filter(course=>course.accountId===accountId&&course.platform===platform&&this.showsCourse(entry,course)).length
-  return {mode:entry.mode,courseBound:!changed&&(entry.mode==='task'||Boolean(entry.browsingCourseId)),matchingCourses,result:changed?{status:'changed',frames:null}:result}
+  return {mode:entry.mode,courseBound:!changed&&(entry.mode==='task'||Boolean(selected)),matchingCourses:changed?0:matching.length,result:changed?{status:'changed',frames:null}:result}
  }
  show(platform:PlatformId,bounds:Bounds):void{
   const [width,height]=this.window.getContentSize();const clamped={x:Math.max(0,bounds.x),y:Math.max(0,bounds.y),width:Math.max(1,Math.min(bounds.width,width-bounds.x)),height:Math.max(1,Math.min(bounds.height,height-bounds.y))}

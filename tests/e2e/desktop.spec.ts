@@ -229,7 +229,8 @@ test('workbench page check reports only structure from the current signed direct
  expect(await command({type:'courses.refresh',accountId:a.id})).toBe(1)
  const [course]=(await snapshot()).courses
  await command({type:'course.open',courseId:course.id});await expect(check).toBeEnabled();await check.click()
- await expect(result).toHaveValue(/课程 0 · 章节候选 2 · 地址可用于读取的章节 2 · 可见视频 0/)
+ await expect(result).toHaveValue(/课程 0 · 章节候选 2 · 课程归属已核验可读取章节 2 · 可见视频 0/)
+ await expect(result).toHaveValue(/课程标识拒绝 0/)
  await expect(result).toHaveValue(/浏览页 · 已关联课程/)
  expect(await result.inputValue()).not.toMatch(/测试课程|https?:|synthetic|courseid|clazzid/)
  await page.screenshot({path:testInfo.outputPath('workbench-page-check.png')})

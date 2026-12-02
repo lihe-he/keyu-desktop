@@ -49,7 +49,7 @@ it('keeps DOM candidates, normalized chapters, and page-check counts consistent'
  const pageCheck = await adapter.checkPage(contents)
  const chapters = await adapter.chapters(contents, course)
 
- expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,chapterAddress:{rejectedChapterUrls:1,rejectedFrameUrls:0,noTarget:0},finding:null})
+ expect(pageCheck).toMatchObject({status:'read',chapterCandidates:3,usableChapters:2,courseChecked:false,chapterAddress:{rejectedChapterUrls:1,rejectedFrameUrls:0,rejectedCourseUrls:0,noTarget:0},finding:null})
  expect(pageCheck).toMatchObject({chapterStructure:{navigation:true,navigationHasDataUrl:true,iframes:1,iframesWithSrc:1}})
  expect(chapters.map(chapter => chapter.title)).toEqual(['视频 第一节', '视频 第二节'])
  expect(chapters[0].url).toBe('https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=101&knowledgeid=301')
@@ -114,13 +114,33 @@ it('rejects a chapter target sourced from a different allowed frame', async () =
  expect(pageCheck).toMatchObject({
   chapterCandidates: 1,
   usableChapters: 0,
-  chapterAddress: {rejectedChapterUrls: 0, rejectedFrameUrls: 1, noTarget: 0},
+  courseChecked: false,
+  chapterAddress: {rejectedChapterUrls: 0, rejectedFrameUrls: 1, rejectedCourseUrls: 0, noTarget: 0},
   finding: 'chapter-address',
  })
  const error = await new PlatformAdapter('chaoxing').chapters(contents, course).then(() => null, (reason: unknown) => reason)
  expect(error).toBeInstanceOf(Error)
  expect((error as Error).message).toContain('地址或来源页面无法安全关联')
  expect((error as Error).message).toContain('地址不可用 0 · 来源页面不符 1 · 课程标识不符 0')
+})
+
+it('counts only chapters matching the selected course as usable', async () => {
+ const source = 'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101&enc=synthetic-context'
+ const otherChapter = 'https://mooc1-2.chaoxing.com/mooc-ans/knowledge/cards?courseid=202&knowledgeid=301'
+ const selectedCourse = {...course, url:'https://mooc1-2.chaoxing.com/mooc-ans/mycourse/studentcourse?courseid=101'}
+ const frame = {url:source,detached:false,framesInSubtree:[] as WebFrameMain[]} as unknown as WebFrameMain & {framesInSubtree:WebFrameMain[]}
+ frame.framesInSubtree=[frame]
+ const candidate={url:source,title:'测试页面',login:'unknown' as const,issue:null,courses:[],chapters:[{
+  title:'视频 外课程',url:otherChapter,completion:'unknown' as const,locked:false,kind:'video' as const,
+  target:{selector:'.chapter_item',text:'视频 外课程',index:0,frameUrl:source},
+ }],activeChapter:null,completion:'unknown' as const,media:null}
+ const contents=Object.assign(new EventEmitter(),{mainFrame:frame,isDestroyed:()=>false,isLoading:()=>false,executeJavaScriptInIsolatedWorld:vi.fn(async()=>candidate)}) as unknown as WebContents
+ const adapter=new PlatformAdapter('chaoxing')
+
+ const pageCheck=await adapter.checkPage(contents,selectedCourse)
+ expect(pageCheck).toMatchObject({chapterCandidates:1,usableChapters:0,courseChecked:true,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,rejectedCourseUrls:1,noTarget:0},finding:'chapter-address'})
+ await expect(adapter.chapters(contents,selectedCourse)).rejects.toThrow('地址不可用 0 · 来源页面不符 0 · 课程标识不符 1')
+ expect(JSON.stringify(pageCheck)).not.toMatch(/courseid=|knowledgeid=|synthetic-context/)
 })
 
 it('keeps signed context out of identities while counting all twelve chapters as usable', async () => {
@@ -140,6 +160,6 @@ it('keeps signed context out of identities while counting all twelve chapters as
  }) as unknown as WebContents
 
  const pageCheck = await new PlatformAdapter('chaoxing').checkPage(contents)
- expect(pageCheck).toMatchObject({chapterCandidates:12,usableChapters:12,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,noTarget:0},finding:null})
+ expect(pageCheck).toMatchObject({chapterCandidates:12,usableChapters:12,courseChecked:false,chapterAddress:{rejectedChapterUrls:0,rejectedFrameUrls:0,rejectedCourseUrls:0,noTarget:0},finding:null})
  expect(JSON.stringify(pageCheck)).not.toContain(jwt)
 })

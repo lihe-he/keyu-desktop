@@ -107,6 +107,24 @@ export function courseIdentityUrl(platform:PlatformId,raw:string):string|null {
  return identity.href
 }
 
+export function chapterMatchesCourse(platform:PlatformId,courseRaw:string,candidateRaw:string):boolean {
+ if(platform!=='chaoxing')return true
+ try {
+  const course=new URL(courseRaw),candidate=new URL(candidateRaw)
+  const v24=isDirectoryCourse(platform,courseRaw)
+  const keys=v24?['courseid','clazzid']:['courseid','clazzid','cpi']
+  for(const key of keys){
+   const expected=queryValues(course,key),actual=queryValues(candidate,key)
+   if(expected.length>1||actual.length>1||(expected.length===1&&(actual.length!==1||expected[0]!==actual[0])))return false
+  }
+  if(v24){
+   const expected=queryValues(course,'cpi'),actual=queryValues(candidate,'cpi')
+   if(actual.length>1||(actual.length===1&&(expected.length!==1||actual[0]!==expected[0])))return false
+  }
+  return true
+ }catch{return false}
+}
+
 function queryValues(url:URL,key:string):string[] {
  return [...url.searchParams.entries()].filter(([name])=>name.toLowerCase()===key).map(([,value])=>value)
 }

@@ -8,6 +8,7 @@ export interface PageCheckFrames { eligible: number; ignored: number }
 export interface PageCheckChapterAddress {
  rejectedChapterUrls: number
  rejectedFrameUrls: number
+ rejectedCourseUrls: number
  noTarget: number
 }
 export interface PageCheckChapterStructure {
@@ -26,6 +27,7 @@ export type PageCheckResult =
    courses: number
    chapterCandidates: number
    usableChapters: number
+   courseChecked: boolean
    chapterAddress: PageCheckChapterAddress
    chapterStructure: PageCheckChapterStructure
    visibleVideos: number
