@@ -1,0 +1,36 @@
+{
+  "kind": "desktop-e2e-diagnostic",
+  "date": "2026-12-02",
+  "applicationBuild": "pnpm build completed as part of pnpm test:e2e; no candidate or installer was rebuilt",
+  "fullRun": {
+    "command": "pnpm test:e2e",
+    "suite": "tests/e2e/desktop.spec.ts",
+    "result": {
+      "passed": 17,
+      "failed": 1,
+      "skipped": 0,
+      "retries": 0
+    },
+    "failure": {
+      "test": "leaving the workbench or reloading the player invalidates an active handoff",
+      "location": "tests/e2e/desktop.spec.ts:410, called from line 473",
+      "error": "Expected the manual-play waiting status '请点击下方平台视频' to become visible; it was not found within 5 seconds",
+      "observedUi": "The task remained in attention and the workbench did not show the manual-play waiting status.",
+      "rootCause": "unconfirmed"
+    },
+    "notes": [
+      "The cross-platform new-window navigation test that previously failed on SQLite busy now passed in this full run.",
+      "The manual-play failure is separate from the contentsFor account-store lookup change.",
+      "The full-run trace and error context were inspected; the subsequent targeted run replaced or cleared test-results, so those artifacts are no longer retained."
+    ]
+  },
+  "targetedRun": {
+    "command": "pnpm exec playwright test tests/e2e/desktop.spec.ts --project=desktop --grep 'leaving the workbench or reloading the player invalidates an active handoff'",
+    "result": {
+      "passed": 1,
+      "failed": 0
+    },
+    "reusedExistingBuild": true,
+    "rootCause": "unconfirmed"
+  }
+}

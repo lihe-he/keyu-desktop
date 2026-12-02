@@ -62,6 +62,14 @@ beforeEach(()=>{
 afterEach(()=>{runtime.closeAll();vi.restoreAllMocks();vi.useRealTimers()})
 
 describe('navigation ownership and bounded HTTPS recovery',()=>{
+ it('resolves an opened page without re-reading its account from storage',async()=>{
+  const opening=runtime.browse(accounts[0],otherPage),contents=contentsFor()
+  contents.finish(0);await opening
+  const lookup=vi.spyOn(runtime as any,'account').mockImplementation(()=>{throw new Error('unexpected account storage lookup')})
+  expect(runtime.contentsFor(accounts[0].id)).toBe(contents)
+  expect(lookup).not.toHaveBeenCalled()
+ })
+
  it('stops its timed-out request so a late completion cannot replace the page',async()=>{
   const result=resultOf(runtime.browse(accounts[0],signedEntry)),contents=contentsFor()
   await vi.advanceTimersByTimeAsync(30000)

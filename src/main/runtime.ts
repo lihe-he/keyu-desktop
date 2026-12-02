@@ -443,7 +443,7 @@ export class BrowserRuntime implements PlaybackRuntime {
   return result
  }
  private forTask(task:Task):Entry{const e=this.entries.get(task.platform);if(!e||e.taskId!==task.id||e.accountId!==task.accountId||e.view.webContents.isDestroyed())throw new Error('任务页面已经关闭。');return e}
- contentsFor(accountId:string):WebContents {const account=this.account(accountId);const e=this.entries.get(account.platform);if(!e||e.accountId!==accountId||e.view.webContents.isDestroyed())throw new Error('请先在学习工作台打开这个账号。');return e.view.webContents}
+ contentsFor(accountId:string):WebContents {const e=[...this.entries.values()].find(entry=>entry.accountId===accountId);if(!e||e.view.webContents.isDestroyed())throw new Error('请先在学习工作台打开这个账号。');return e.view.webContents}
  async checkPage(platform:PlatformId,accountId:string,courses:Course[]=[]):Promise<Pick<PageCheckReport,'mode'|'courseBound'|'matchingCourses'|'result'>>{
   const entry=this.entries.get(platform)
   if(!entry||entry.accountId!==accountId||this.displayed!==platform||entry.view.webContents.isDestroyed())throw new Error('工作台页面已切换，请打开要检查的页面。')
