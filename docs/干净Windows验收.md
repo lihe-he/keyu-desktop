@@ -1,18 +1,18 @@
 # 网课助手 0.1.6 · 干净 Windows 人工验收
 
-开发和日常使用不需要虚拟机。发布前需要在干净的 Windows 10 / Windows 11 x64 环境中验证安装、启动、升级和卸载，避免开发机上已有的工具、依赖或旧数据掩盖安装包问题。优先复用现有的、授权有效的专用实体测试机；虚拟机只是没有合适实体测试机时的备选。
+开发、日常使用和项目验收都不需要虚拟机。按用户的资源要求，不创建、不启动虚拟机或 Windows Sandbox。发布前需要在现有、授权有效的专用实体测试机上的干净 Windows 10 / Windows 11 x64 环境中验证安装、启动、升级和卸载，避免开发机上已有的工具、依赖或旧数据掩盖安装包问题。没有合适实体测试环境时，保留验收为待测，不用虚拟机替代。
 
 验收材料准备成功仅表示安装包已复制且摘要一致，不表示安装、启动或升级通过；不能替代 `install-smoke`、真实课程、真实两小时或账号隔离验收记录。
 
-本轮分别验收 Windows 10 与 Windows 11。Windows Sandbox 使用与宿主对应的系统，不能用一份 Sandbox 结果代替两个系统；启动隔离环境本身也不代表完成验收。
+本轮分别在现有的专用实体测试机上验收 Windows 10 与 Windows 11；缺少其中任一环境时，该系统验收保持待测。
 
 本轮材料目录为 `release/acceptance-0.1.6-stability`。随包的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
 
 ## 准备测试环境
 
-1. 使用干净的专用测试机，或使用经确认的现有干净虚拟机快照，记录 Windows 版本、构建号和 x64 架构。使用虚拟机时一次只运行一台；环境不合格时先停机记录原因，不反复重建或克隆。不要在日常电脑或用户正式安装上执行安装、升级、卸载。
+1. 仅使用现有的、授权有效且可专用于测试的实体测试机，记录 Windows 版本、构建号和 x64 架构。环境不合格时记录原因并暂停，不重装系统、还原快照或反复准备环境。不要在日常电脑或用户正式安装上执行安装、升级、卸载。
 2. 环境中没有 Node.js、Java、独立数据库或项目开发工具；确认“已安装应用”以及可用命令，记录实际检查结果。应用应该只依赖安装包自带运行时。命令不在 PATH 中不能单独证明未安装。
-3. 确认没有“网课助手 / CampusCourseDesktop”安装项和运行进程。发现已有应用就换用干净的专用测试机，或恢复干净快照；不卸载来历不明的安装，不结束用户进程。
+3. 确认没有“网课助手 / CampusCourseDesktop”安装项和运行进程。发现已有应用时记录并暂停，或改用另一台现有的专用实体测试机；不卸载来历不明的安装，不结束用户进程，不还原系统。
 4. 将验收目录复制到测试环境，例如 `C:\KeyuAcceptance\Materials`。测试机自行操作，宿主的日常安装和 AppData 不参与验收；不要映射宿主账号数据目录。
 5. 对当前候选安装包运行以下只读命令，将输出与同目录 `SHA256SUMS.txt` 对照。两者相同只证明拿到了同一文件。
 
@@ -42,7 +42,7 @@ $keyuRecord = @{ Scenario = 'Fresh'; ProfileId = $testProfileId; InstallDirector
 .\record-clean-windows.ps1 @keyuRecord -Stage Baseline
 ```
 
-基线若列出 `Machine mismatches`，保留该结果，先解决对应项再开始新的干净测试。例如 `registered-installation-present` 表示已发现课屿安装项，需换用干净的专用测试机或恢复干净快照。取证脚本用 [Windows 产品类型与构建号](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) 区分 Windows 客户端和 Server，并用 [处理器架构](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor) 排除 ARM64、32 位环境。工具检测覆盖常用命令和安装项，仍需人工确认环境干净。
+基线若列出 `Machine mismatches`，保留该结果并暂停。例如 `registered-installation-present` 表示已发现课屿安装项，应改用另一台现有的专用实体测试机，或将结果保留为待测；不要通过卸载来历不明的安装或重置系统来清除提示。取证脚本用 [Windows 产品类型与构建号](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-operatingsystem) 区分 Windows 客户端和 Server，并用 [处理器架构](https://learn.microsoft.com/en-us/windows/win32/cimwin32prov/win32-processor) 排除 ARM64、32 位环境。工具检测覆盖常用命令和安装项，仍需人工确认环境干净。
 
 ## 首次安装与实际启动
 
@@ -77,7 +77,7 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 ## 0.1.4 → 0.1.6 跨版本升级
 
-这一项从干净快照或专用测试机开始，避免把已装 `0.1.6` 的降级当作升级验收。可以复用同一台虚拟机：首次安装场景结束后先将证据分别保存到虚拟磁盘之外，再恢复安装前快照，为升级使用新的 UUID 和证据文件。无需克隆虚拟机。
+这一项必须在尚未安装 `0.1.6` 的干净实体测试环境中开始，避免把已装 `0.1.6` 的降级当作升级验收。不要为获得干净环境而创建虚拟机、重装系统或还原快照；如没有现成的合适实体环境，将升级验收保留为待测。
 
 1. 从项目的 [v0.1.4 官方 Release](https://github.com/lihe-he/keyu-desktop/releases/tag/v0.1.4) 取得 `CampusCourseDesktop-Setup-0.1.4-x64.exe`，放在这次测试的材料目录。保留本轮 `SHA256SUMS.txt`；旧版摘要已经单独写入 `candidate-evidence.json`，基线会核对两份安装包。
 2. 在干净环境中重新执行基线步骤，生成新的 UUID，将 `$keyuRecord` 的 `Scenario` 改为 `Upgrade`、`InstallDirectory` 改为 `C:\KeyuAcceptance\UpgradeInstalled`，执行 `Baseline` 后再安装 `0.1.4`。`0.1.4` 已支持该测试参数，不使用 `0.1.3` 或更早版本作为此流程起点。
@@ -94,7 +94,7 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 2. 等卸载结束，检查测试安装目录中的 `CampusCourseDesktop.exe` 已不存在，卸载注册项已消失；不能只看卸载窗口关闭。
 3. 执行 `.\record-clean-windows.ps1 @keyuRecord -Stage Uninstalled`。其中 `isolatedDatabaseExists` 应为 `true`，`registrations` 应为空并且 `executableExists` 为 `false`。安装目录和测试会话目录是两处路径。
 4. 如果数据被删除、卸载项残留或程序仍在，记录失败以及具体文件/窗口现象。不要删除、搬移、清理或伪造文件来让检查变成通过。
-5. 保存事实记录后，测试机/虚拟机可按其自身管理流程还原快照。不要把测试数据库或完整 AppData 放进 Git、验收材料或 Release。
+5. 保存事实记录后停止测试。不要为了清理验收状态而重置系统；不要把测试数据库或完整 AppData 放进 Git、验收材料或 Release。
 
 ## 每个系统单独填写事实记录
 
@@ -104,7 +104,7 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 |---|---|
 | 测试日期与测试者 | 待填写 |
 | Windows 产品、版本、构建号、x64 | 待填写 |
-| 测试机 / VM及干净快照来源 | 待填写 |
+| 专用实体测试机及干净环境来源 | 待填写 |
 | Node / Java / 数据库 / 开发工具检查方式与结果 | 待填写 |
 | 测试前无日常安装、无运行进程的确认 | 待填写 |
 | 当前候选文件名与 SHA-256 | 待填写 |
