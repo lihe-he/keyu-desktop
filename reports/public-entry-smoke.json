@@ -1,7 +1,7 @@
 {
   "kind": "real-public-entry-NOT-authenticated-course-acceptance",
   "passed": true,
-  "startedAt": "2026-12-01T13:10:35.511Z",
+  "startedAt": "2026-12-02T05:57:38.036Z",
   "platforms": [
     {
       "platform": "chaoxing",
@@ -164,6 +164,6 @@
   "version": "0.1.6",
   "packaged": true,
   "isolatedVerification": true,
-  "finishedAt": "2026-12-01T13:10:57.763Z",
+  "finishedAt": "2026-12-02T05:58:03.330Z",
   "temporaryProfileCleaned": true
 }

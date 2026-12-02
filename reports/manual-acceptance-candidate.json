@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "chapter-read-20261201-r5",
+  "candidate": "chapter-diagnostics-20261202-r1",
   "candidateKind": "development-candidate",
-  "sourceCommit": "7278e2900c207a3b0e84d824b125ab5fb60c6e66",
-  "checkedAt": "2026-12-01T13:10:57.763Z",
-  "unpackedDirectory": "release/candidate-0.1.6-chapter-read-20261201-r5/win-unpacked",
+  "sourceCommit": "582ef0b5faf7559c04b0ab9974638a2e0ef19b13",
+  "checkedAt": "2026-12-02T06:02:32.138Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-diagnostics-20261202-r1/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "354eb5abc85bf599db91b159b252c297c96212fedf83e3e2dddd3a8604c7fb1c",
-  "appAsarSha256": "526bf54409acff9bf512a0023b4249c4060c9b89987337e22ffd5f59954261e8",
+  "portableExecutableSha256": "0882837fd5a333f1e24f4f37adee6c7eee04c423c63df935f94db6afcbdf2200",
+  "appAsarSha256": "d8a2723feb6eef260ef894d1900d6356eee123894640d785fb9bbcc6cefad1eb",
   "installerSha256": null,
   "checks": {
     "typecheck": "passed in source tree",
     "build": "passed for the bound source commit",
-    "unitPassed": 452,
-    "desktopPassed": "18 passed in synthetic desktop tests of the bound source commit",
+    "unitPassed": 456,
+    "desktopPassed": "17 passed in the full regression; the outdated page-check text assertion was updated and passed in a focused rerun; the full suite was not rerun",
     "releaseScriptOfflinePassed": "66 passed",
     "packagedIsolatedLaunch": true,
     "publicUnauthenticatedEntries": [
@@ -32,6 +32,6 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer was built. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
+  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer or virtual machine was used. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
   "retained": true
 }
