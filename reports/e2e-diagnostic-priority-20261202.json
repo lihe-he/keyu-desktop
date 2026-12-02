@@ -15,9 +15,16 @@
     "location": "runtime test-hook read of BrowserRuntime.contentsFor during the cross-platform navigation check",
     "rootCause": "unconfirmed"
   },
+  "targetedRerun": {
+    "command": "pnpm exec playwright test tests/e2e/desktop.spec.ts --project=desktop --grep 'successive normal course new-window links navigate each platform account view'",
+    "passed": 1,
+    "failed": 0,
+    "fullSuiteRerun": false,
+    "rootCause": "unconfirmed"
+  },
   "notes": [
     "The chapter page-check diagnostic E2E passed during this run.",
-    "The full suite was not rerun; see reports/e2e-results.json for an earlier 18-test pass, not this run.",
+    "The previously failing test passed once in a targeted rerun; the full suite was not rerun. See reports/e2e-results.json for an earlier 18-test pass, not this run.",
     "No replacement application candidate or installer was built after this run."
   ]
 }
