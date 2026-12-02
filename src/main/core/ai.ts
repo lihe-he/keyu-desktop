@@ -7,8 +7,8 @@ import { aiEndpoint, buildAiRequest, readAiText } from './ai-protocols'
 
 interface KeyStorage {
  isEncryptionAvailable(): boolean
- encryptString(value: string): Buffer
- decryptString(value: Buffer): string
+ encryptString(value: string): Promise<Buffer>
+ decryptString(value: Buffer): Promise<string>
 }
 
 const responseByteLimit = 256 * 1024
@@ -146,7 +146,7 @@ export class AiAssistant {
    if (apiKey) {
     try {
      if (!this.keyStorage.isEncryptionAvailable()) throw new Error()
-     encryptedKey = this.keyStorage.encryptString(JSON.stringify({ protocol, baseUrl, apiKey })).toString('base64')
+     encryptedKey = (await this.keyStorage.encryptString(JSON.stringify({ protocol, baseUrl, apiKey }))).toString('base64')
     } catch { throw new Error('系统加密不可用，无法保存 API 密钥。可以改用无需密钥的本地模型。') }
    }
    current.connections[protocol] = { baseUrl, model, encryptedKey }
@@ -165,10 +165,10 @@ export class AiAssistant {
   })
  }
 
- private keyFor(protocol: AiProtocol, settings: StoredConnection): string | undefined {
+ private async keyFor(protocol: AiProtocol, settings: StoredConnection): Promise<string | undefined> {
   if (!settings.encryptedKey) return undefined
   try {
-   const value = boundKeySchema.parse(JSON.parse(this.keyStorage.decryptString(Buffer.from(settings.encryptedKey, 'base64'))))
+   const value = boundKeySchema.parse(JSON.parse(await this.keyStorage.decryptString(Buffer.from(settings.encryptedKey, 'base64'))))
    // The single-protocol prototype bound keys to the Chat Completions address only.
    if ((value.protocol ?? defaultAiProtocol) === protocol && value.baseUrl === settings.baseUrl) return value.apiKey
   } catch {}
@@ -192,7 +192,7 @@ export class AiAssistant {
    try {
     const settings = (await this.read()).connections[protocol]
     if (!settings) throw new Error('请先保存当前协议的模型连接设置。')
-    const key = this.keyFor(protocol, settings)
+    const key = await this.keyFor(protocol, settings)
     if (key && text.includes(key)) throw new Error('输入内容包含当前 API 密钥，请移除后再发送。')
     try {
      const response = await fetch(aiEndpoint(protocol, settings.baseUrl), {

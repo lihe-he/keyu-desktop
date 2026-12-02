@@ -42,12 +42,12 @@ describe('AI connection and request boundary', () => {
   const references = new Map<string, string>()
   keyStorage = {
    isEncryptionAvailable: () => true,
-   encryptString(value: string) {
+   async encryptString(value: string) {
     const reference = randomUUID()
     references.set(reference, value)
     return Buffer.from(reference)
    },
-   decryptString: value => references.get(value.toString()) ?? ''
+   decryptString: async value => references.get(value.toString()) ?? ''
   }
   assistant = new AiAssistant(file, keyStorage)
  })
@@ -125,7 +125,7 @@ describe('AI connection and request boundary', () => {
  })
 
  it('keeps a legacy key usable only with its OpenAI Chat Completions configuration', async () => {
-  const encryptedKey = keyStorage.encryptString(JSON.stringify({ baseUrl: provider.baseUrl, apiKey: fixtureKey })).toString('base64')
+   const encryptedKey = (await keyStorage.encryptString(JSON.stringify({ baseUrl: provider.baseUrl, apiKey: fixtureKey }))).toString('base64')
   const legacy = JSON.stringify({ ...provider, encryptedKey })
   await writeFile(file, legacy, 'utf8')
   expect(await assistant.settings()).toMatchObject({ selectedProtocol: chat, connections: { [chat]: { ...provider, hasKey: true } } })
