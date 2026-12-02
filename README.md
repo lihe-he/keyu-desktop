@@ -9,7 +9,7 @@
 > **重要：这是可运行的开发预览版，不是已经通过三平台真实课程验收的正式版。**
 > 三个平台的候选适配器已经接入同一任务引擎，但真实账号、课程目录、播放器、切章和完成状态仍需要本机逐项验证。模拟测试不代表真实平台兼容。不要用于无人值守的重要课程任务。
 
-当前本机复测候选是 `release/candidate-0.1.6-chapter-diagnostics-20261202-r2/win-unpacked`，绑定源码提交 `6b238db58aa2d5bd7ac6b1023f655e0ddef16a8d`。从任意 PowerShell 目录运行下面的命令，脚本会核对候选文件摘要并创建隔离测试配置：
+当前保留的章节复测候选是 `release/candidate-0.1.6-chapter-diagnostics-20261202-r2/win-unpacked`，绑定源码提交 `6b238db58aa2d5bd7ac6b1023f655e0ddef16a8d`。它仍可用于验证章节读取流程；章节适配器在该提交之后未改动。`main` 已另有账号会话清理、AI 草稿保护和异步密钥存储修复，这些后续改动不包含在候选二进制中；不要用该候选验收这些修复，也不要把它称为当前源码的完整构建。本机章节诊断仍按绑定版本和脱敏步骤进行，不需要为此重建候选。从任意 PowerShell 目录运行下面的命令，脚本会核对候选文件摘要并创建隔离测试配置：
 
 ```powershell
 & 'D:\Projects\web项目\campus-course-desktop\scripts\start-local-acceptance.ps1'
