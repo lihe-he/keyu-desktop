@@ -9,6 +9,14 @@
 > **重要：这是可运行的开发预览版，不是已经通过三平台真实课程验收的正式版。**
 > 三个平台的候选适配器已经接入同一任务引擎，但真实账号、课程目录、播放器、切章和完成状态仍需要本机逐项验证。模拟测试不代表真实平台兼容。不要用于无人值守的重要课程任务。
 
+当前本机复测候选是 `release/candidate-0.1.6-chapter-diagnostics-20261202-r2/win-unpacked`，绑定源码提交 `6b238db58aa2d5bd7ac6b1023f655e0ddef16a8d`。从任意 PowerShell 目录运行下面的命令，脚本会核对候选文件摘要并创建隔离测试配置：
+
+```powershell
+& 'D:\Projects\web项目\campus-course-desktop\scripts\start-local-acceptance.ps1'
+```
+
+首次启动会打印恢复命令。真实课程复测顺序和脱敏回报格式见 [本机实测步骤](docs/本机实测步骤.md)。在平台原页打开“章节/目录”并看到章节名称后，再回助手点击“选择章节”。
+
 ## 0.1.6 AI 学习助手
 
 左侧新增“AI 学习助手”，可用你填写的笔记解释概念、整理复习提纲或生成自测题。支持 OpenAI Chat Completions、OpenAI Responses、Anthropic Messages 和 DeepSeek。每种协议独立保存地址、模型与密钥，切换后即可使用。配置步骤见 [AI 学习助手](docs/AI学习助手.md)。
