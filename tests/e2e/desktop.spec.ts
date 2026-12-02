@@ -555,7 +555,7 @@ test('all six pages operate through the UI, with safe modals and native view lif
  const beforeBounds=await page.getByTestId('browser-host').boundingBox();await page.getByRole('button',{name:'收起章节',exact:true}).click();await expect(page.getByRole('complementary',{name:'当前任务章节列表'})).toHaveCount(0);await expect.poll(async()=>(await page.getByTestId('browser-host').boundingBox())!.width).toBeGreaterThan(beforeBounds!.width);await page.getByRole('button',{name:'展开章节',exact:true}).click();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);
  await page.screenshot({path:testInfo.outputPath('06-workbench.png')})
  await expect.poll(async()=>(await snapshot()).tasks[0].playbackState).toBe('playing');
- await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});await page.waitForTimeout(400)
+ await app.evaluate(({BrowserWindow})=>{const window=BrowserWindow.getAllWindows().find(candidate=>candidate.getTitle()==='网课助手');if(!window)throw new Error('The application window was not found');window.show();window.focus();window.maximize()});await expect.poll(()=>app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows().find(window=>window.getTitle()==='网课助手')?.isMaximized())).toBe(true)
  await resizeMainWindow(1080,720);await expect.poll(async()=>page.evaluate(()=>window.innerWidth)).toBeLessThan(1100);await expect.poll(async()=>{
   const host=await page.getByTestId('browser-host').boundingBox(),outline=await page.locator('#workbench-chapters').boundingBox();return !!host&&!!outline&&host.width>400&&host.x+host.width<=outline.x+2;
  }).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
