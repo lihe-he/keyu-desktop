@@ -4,6 +4,7 @@
       "C:\\Program Files\\nodejs\\node.exe",
       "D:\\Projects\\web项目\\campus-course-desktop\\node_modules\\@playwright\\test\\cli.js",
       "test",
+      "tests/e2e/desktop.spec.ts",
       "--project=desktop",
       "--reporter=list,json"
     ],
@@ -111,6 +112,40 @@
       "line": 0,
       "specs": [
         {
+          "title": "AI study assistant routes all four protocols and keeps their keys isolated across restarts",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4219,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T04:48:17.820Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "12cc77c408bab7a1d6ba-3f4f223b39ae59ec88e7",
+          "file": "desktop.spec.ts",
+          "line": 19,
+          "column": 5
+        },
+        {
           "title": "signed original-page buttons switch A to B to A and keep the chapters separate",
           "ok": true,
           "tags": [],
@@ -126,12 +161,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 3112,
+                  "duration": 3366,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:45.439Z",
+                  "startTime": "2026-12-02T04:48:22.085Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -141,7 +176,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-d694955e01e585e3c064",
           "file": "desktop.spec.ts",
-          "line": 16,
+          "line": 148,
           "column": 5
         },
         {
@@ -160,12 +195,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1838,
+                  "duration": 2180,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:48.580Z",
+                  "startTime": "2026-12-02T04:48:25.466Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -175,7 +210,41 @@
           ],
           "id": "12cc77c408bab7a1d6ba-ebc5f8dfcdbde5815af5",
           "file": "desktop.spec.ts",
-          "line": 53,
+          "line": 185,
+          "column": 5
+        },
+        {
+          "title": "workbench page check reports only structure from the current signed directory and course",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2622,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T04:48:27.661Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "12cc77c408bab7a1d6ba-35281659da758a9d6641",
+          "file": "desktop.spec.ts",
+          "line": 197,
           "column": 5
         },
         {
@@ -194,12 +263,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2378,
+                  "duration": 2956,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:50.427Z",
+                  "startTime": "2026-12-02T04:48:30.299Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -209,7 +278,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-0d5a5de3850b74716083",
           "file": "desktop.spec.ts",
-          "line": 65,
+          "line": 238,
           "column": 5
         },
         {
@@ -228,12 +297,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1549,
+                  "duration": 2540,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:52.814Z",
+                  "startTime": "2026-12-02T04:48:33.268Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -243,7 +312,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-c9f5ffddf67f8342d5e5",
           "file": "desktop.spec.ts",
-          "line": 81,
+          "line": 254,
           "column": 5
         },
         {
@@ -262,12 +331,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1547,
+                  "duration": 1845,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:54.371Z",
+                  "startTime": "2026-12-02T04:48:35.819Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -277,7 +346,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-e981afba6724a0d3623e",
           "file": "desktop.spec.ts",
-          "line": 92,
+          "line": 265,
           "column": 5
         },
         {
@@ -296,12 +365,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1451,
+                  "duration": 2631,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:55.926Z",
+                  "startTime": "2026-12-02T04:48:37.681Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -311,7 +380,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-ab90dc06ee28ed70aa03",
           "file": "desktop.spec.ts",
-          "line": 107,
+          "line": 280,
           "column": 5
         },
         {
@@ -330,12 +399,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2196,
+                  "duration": 2905,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:57.386Z",
+                  "startTime": "2026-12-02T04:48:40.330Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -345,11 +414,11 @@
           ],
           "id": "12cc77c408bab7a1d6ba-dd96fd2013e4ab8c4768",
           "file": "desktop.spec.ts",
-          "line": 120,
+          "line": 293,
           "column": 5
         },
         {
-          "title": "three platform media flows, isolation, lifecycle and persisted storage",
+          "title": "three platform media flows, local stability record, account isolation and persisted storage",
           "ok": true,
           "tags": [],
           "tests": [
@@ -364,12 +433,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 23332,
+                  "duration": 24025,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:32:59.591Z",
+                  "startTime": "2026-12-02T04:48:43.255Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -377,9 +446,111 @@
               "status": "expected"
             }
           ],
-          "id": "12cc77c408bab7a1d6ba-ddc63f1ef00f2dd22d2f",
+          "id": "12cc77c408bab7a1d6ba-f6f771ec1dfe2ed65cb3",
           "file": "desktop.spec.ts",
-          "line": 150,
+          "line": 335,
+          "column": 5
+        },
+        {
+          "title": "autoplay denial can hand off to a real click on the original iframe player",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 4640,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T04:49:07.297Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "12cc77c408bab7a1d6ba-d41a4bf3eb9723d5bf47",
+          "file": "desktop.spec.ts",
+          "line": 410,
+          "column": 5
+        },
+        {
+          "title": "leaving the workbench or reloading the player invalidates an active handoff",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 2773,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T04:49:11.962Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "12cc77c408bab7a1d6ba-20ae6ff3fe08393460e4",
+          "file": "desktop.spec.ts",
+          "line": 434,
+          "column": 5
+        },
+        {
+          "title": "an expired handoff keeps the workbench usable and never starts the queue",
+          "ok": true,
+          "tags": [],
+          "tests": [
+            {
+              "timeout": 90000,
+              "annotations": [],
+              "expectedStatus": "passed",
+              "projectId": "desktop",
+              "projectName": "desktop",
+              "results": [
+                {
+                  "workerIndex": 0,
+                  "parallelIndex": 0,
+                  "status": "passed",
+                  "duration": 5699,
+                  "errors": [],
+                  "stdout": [],
+                  "stderr": [],
+                  "retry": 0,
+                  "startTime": "2026-12-02T04:49:14.747Z",
+                  "annotations": [],
+                  "attachments": []
+                }
+              ],
+              "status": "expected"
+            }
+          ],
+          "id": "12cc77c408bab7a1d6ba-3565153f693314a91a3f",
+          "file": "desktop.spec.ts",
+          "line": 457,
           "column": 5
         },
         {
@@ -398,12 +569,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 1722,
+                  "duration": 2059,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:33:22.933Z",
+                  "startTime": "2026-12-02T04:49:20.464Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -413,7 +584,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-9dac9b730ab4e024d71a",
           "file": "desktop.spec.ts",
-          "line": 182,
+          "line": 477,
           "column": 5
         },
         {
@@ -432,12 +603,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 6830,
+                  "duration": 6589,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:33:24.666Z",
+                  "startTime": "2026-12-02T04:49:22.538Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -447,7 +618,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-07af11743987532b77bc",
           "file": "desktop.spec.ts",
-          "line": 211,
+          "line": 506,
           "column": 5
         },
         {
@@ -466,12 +637,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 5061,
+                  "duration": 7147,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:33:31.508Z",
+                  "startTime": "2026-12-02T04:49:29.137Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -481,7 +652,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-1ce6e572e733c47291a9",
           "file": "desktop.spec.ts",
-          "line": 237,
+          "line": 532,
           "column": 5
         },
         {
@@ -500,12 +671,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 2443,
+                  "duration": 2958,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:33:36.576Z",
+                  "startTime": "2026-12-02T04:49:36.300Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -515,7 +686,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-c2362f8b7755bbb719bd",
           "file": "desktop.spec.ts",
-          "line": 248,
+          "line": 564,
           "column": 5
         },
         {
@@ -534,12 +705,12 @@
                   "workerIndex": 0,
                   "parallelIndex": 0,
                   "status": "passed",
-                  "duration": 22355,
+                  "duration": 22420,
                   "errors": [],
                   "stdout": [],
                   "stderr": [],
                   "retry": 0,
-                  "startTime": "2026-11-12T06:33:39.027Z",
+                  "startTime": "2026-12-02T04:49:39.280Z",
                   "annotations": [],
                   "attachments": []
                 }
@@ -549,7 +720,7 @@
           ],
           "id": "12cc77c408bab7a1d6ba-b7b4be86b47c82c22b39",
           "file": "desktop.spec.ts",
-          "line": 271,
+          "line": 587,
           "column": 5
         }
       ]
@@ -557,9 +728,9 @@
   ],
   "errors": [],
   "stats": {
-    "startTime": "2026-11-12T06:32:44.820Z",
-    "duration": 76589.918,
-    "expected": 13,
+    "startTime": "2026-12-02T04:48:16.915Z",
+    "duration": 104816.965,
+    "expected": 18,
     "skipped": 0,
     "unexpected": 0,
     "flaky": 0

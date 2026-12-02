@@ -1,5 +1,5 @@
 import { test, expect, _electron as electron, type ElectronApplication, type Page } from '@playwright/test'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { join } from 'node:path'
@@ -62,6 +62,7 @@ test('AI study assistant routes all four protocols and keeps their keys isolated
    await page.getByLabel('API 基础地址').fill(`${origin}${path}`)
    await page.getByLabel('模型名称').fill(modelFor(protocol))
    await apiKey().fill(keyFor(protocol))
+   await expect(apiKey()).toHaveValue(keyFor(protocol))
    await page.getByRole('button',{name:'保存配置'}).click()
    await expect(page.getByText('模型配置已保存。')).toBeVisible()
    await expect(apiKey()).toHaveValue('')
@@ -331,8 +332,8 @@ test('v24 signed directory import resolves the current entry without storing cre
  const stored=await app.evaluate(async()=>{await new Promise<void>(r=>setImmediate(r));const s=(globalThis as any).__campusTest.store;return JSON.stringify({courses:s.courses(),tasks:s.tasks(),logs:s.logs(),notices:s.notices()})})
  expect(stored).not.toMatch(/ckenc|space_token|synthetic-signature|synthetic-context/)
 })
-test('three platform media flows, local stability record, account isolation and persisted storage',async()=>{
- const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await mkdir('reports/screenshots',{recursive:true});await page.screenshot({path:'reports/screenshots/01-home.png'});
+test('three platform media flows, local stability record, account isolation and persisted storage',async({},testInfo)=>{
+ const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));await page.screenshot({path:testInfo.outputPath('01-home.png')});
  expect((await snapshot()).accounts).toHaveLength(0)
  const ids:string[]=[]
  for(const platform of ['chaoxing','icourse','zhihuishu'] as const){
@@ -502,23 +503,22 @@ test('same-address reload invalidates an in-flight native player read',async()=>
  expect((await snapshot()).tasks.find(task=>task.id===t.id)?.chapterIndex).toBe(0)
  await command({type:'task.cancel',taskId:t.id})
 })
-test('all six pages operate through the UI, with safe modals and native view lifecycle',async()=>{
+test('all six pages operate through the UI, with safe modals and native view lifecycle',async({},testInfo)=>{
  const errors:string[]=[];page.on('pageerror',e=>errors.push(e.message));const nav=page.getByRole('navigation',{name:'主导航'});
  await nav.getByRole('button',{name:'账号管理',exact:true}).click();await page.getByTestId('add-account').click();await page.getByTestId('account-label').fill('我的测试账号');await page.getByRole('button',{name:'添加并打开登录'}).click();await expect(page.locator('h1')).toHaveText('学习工作台');await expect.poll(async()=>(await snapshot()).views.length).toBe(1)
  await expect(page.getByRole('button',{name:'打开学习通个人空间',exact:true})).toBeVisible();await expect(page.locator('.workbench-status')).toContainText('课表不是网课目录')
- await nav.getByRole('button',{name:'账号管理',exact:true}).click();await expect(page.getByRole('heading',{name:'我的测试账号',exact:true})).toBeVisible();await page.screenshot({path:'reports/screenshots/02-accounts.png'});
+ await nav.getByRole('button',{name:'账号管理',exact:true}).click();await expect(page.getByRole('heading',{name:'我的测试账号',exact:true})).toBeVisible();await page.screenshot({path:testInfo.outputPath('02-accounts.png')});
  await page.getByRole('button',{name:'修改账号备注'}).click();await page.getByRole('textbox').fill('我的课程账号');await page.getByRole('button',{name:'保存备注'}).click();await expect(page.getByRole('heading',{name:'我的课程账号',exact:true})).toBeVisible()
- await nav.getByRole('button',{name:'我的课程',exact:true}).click();await page.getByRole('button',{name:'刷新所选账号'}).click();await expect(page.getByRole('button',{name:'选择章节'})).toBeVisible();await page.screenshot({path:'reports/screenshots/03-courses.png'});
- await page.getByRole('button',{name:'选择章节'}).click();await expect(page.getByRole('button',{name:'加入学习队列'})).toBeVisible();await expect.poll(async()=>(await snapshot()).views.some(v=>v.visible)).toBe(false);await page.screenshot({path:'reports/screenshots/04-chapters.png'});await page.getByRole('button',{name:'加入学习队列'}).click()
- await nav.getByRole('button',{name:'任务中心',exact:true}).click();await page.getByRole('button',{name:'启动队列'}).first().click();await expect(page.getByRole('button',{name:'暂停任务'})).toBeVisible();await page.getByRole('button',{name:'暂停任务'}).click();await expect(page.getByRole('button',{name:'确认恢复'})).toBeVisible();await page.screenshot({path:'reports/screenshots/05-tasks.png'});
+ await nav.getByRole('button',{name:'我的课程',exact:true}).click();await page.getByRole('button',{name:'刷新所选账号'}).click();await expect(page.getByRole('button',{name:'选择章节'})).toBeVisible();await page.screenshot({path:testInfo.outputPath('03-courses.png')});
+ await page.getByRole('button',{name:'选择章节'}).click();await expect(page.getByRole('button',{name:'加入学习队列'})).toBeVisible();await expect.poll(async()=>(await snapshot()).views.some(v=>v.visible)).toBe(false);await page.screenshot({path:testInfo.outputPath('04-chapters.png')});await page.getByRole('button',{name:'加入学习队列'}).click()
+ await nav.getByRole('button',{name:'任务中心',exact:true}).click();await page.getByRole('button',{name:'启动队列'}).first().click();await expect(page.getByRole('button',{name:'暂停任务'})).toBeVisible();await page.getByRole('button',{name:'暂停任务'}).click();await expect(page.getByRole('button',{name:'确认恢复'})).toBeVisible();await page.screenshot({path:testInfo.outputPath('05-tasks.png')});
  await command({type:'course.open',courseId:(await snapshot()).tasks[0].courseId})
  await page.getByRole('button',{name:'确认恢复'}).click();await expect.poll(async()=>(await snapshot()).tasks[0]?.status).toBe('running');await page.getByRole('button',{name:'查看平台页面'}).click();await expect(page.locator('h1')).toHaveText('学习工作台');await expect.poll(async()=>(await snapshot()).views.some(v=>v.visible)).toBe(true);await expect(page.locator('.address-pill')).toContainText('任务页面');
  await expect(page.getByRole('complementary',{name:'当前任务章节列表'})).toBeVisible();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);await expect(page.locator('#workbench-chapters li[aria-current="step"]')).toContainText('视频 1');
  const beforeBounds=await page.getByTestId('browser-host').boundingBox();await page.getByRole('button',{name:'收起章节',exact:true}).click();await expect(page.getByRole('complementary',{name:'当前任务章节列表'})).toHaveCount(0);await expect.poll(async()=>(await page.getByTestId('browser-host').boundingBox())!.width).toBeGreaterThan(beforeBounds!.width);await page.getByRole('button',{name:'展开章节',exact:true}).click();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);
-await page.screenshot({path:'reports/screenshots/06-workbench.png'});const native=await app.evaluate(async({BrowserWindow})=>(await BrowserWindow.getAllWindows()[0].capturePage()).toPNG().toString('base64'));await writeFile('reports/screenshots/06-workbench-native.png',Buffer.from(native,'base64'));
+ await page.screenshot({path:testInfo.outputPath('06-workbench.png')})
  await expect.poll(async()=>(await snapshot()).tasks[0].playbackState).toBe('playing');
  await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.show();w.focus()});await page.waitForTimeout(400)
- const desktop=await app.evaluate(async({BrowserWindow,desktopCapturer})=>{const w=BrowserWindow.getAllWindows()[0];const sources=await desktopCapturer.getSources({types:['window'],thumbnailSize:{width:1600,height:1200}});const source=sources.find(s=>s.id===w.getMediaSourceId());if(!source||source.thumbnail.isEmpty())throw Error('Own application window capture unavailable');return source.thumbnail.toPNG().toString('base64')});await writeFile('reports/screenshots/06-workbench-window.png',Buffer.from(desktop,'base64'));
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1080,720));await expect.poll(async()=>page.evaluate(()=>window.innerWidth)).toBeLessThan(1100);await expect.poll(async()=>{
   const host=await page.getByTestId('browser-host').boundingBox(),outline=await page.locator('#workbench-chapters').boundingBox();return !!host&&!!outline&&host.width>400&&host.x+host.width<=outline.x+2;
  }).toBe(true);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
@@ -526,8 +526,8 @@ await page.screenshot({path:'reports/screenshots/06-workbench.png'});const nativ
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setSize(1340,880));
 
 
- const id=(await snapshot()).tasks[0].id;await page.getByRole('button',{name:'在工作台暂停任务',exact:true}).click();await expect(page.getByRole('heading',{name:'任务已保留，页面已释放'})).toBeVisible();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);expect((await snapshot()).views).toHaveLength(0);await command({type:'course.open',courseId:(await snapshot()).tasks.find(t=>t.id===id)!.courseId});await nav.getByRole('button',{name:'任务中心',exact:true}).click();await page.getByRole('button',{name:'确认恢复'}).click();await expect.poll(async()=>(await snapshot()).tasks.find(t=>t.id===id)?.status).toBe('running');await page.getByRole('button',{name:'查看平台页面'}).click();await expect(page.locator('h1')).toHaveText('学习工作台');await expect(page.locator('.address-pill')).toContainText('任务页面');await expect(page.getByTestId('player-observation')).toContainText('播放器正在播放');await command({type:'task.pause',taskId:id});await nav.getByRole('button',{name:'记录与设置',exact:true}).click();await page.screenshot({path:'reports/screenshots/07-settings.png'});
- await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows().find(w=>w.getTitle()==='网课助手')?.setSize(1080,720)});await page.screenshot({path:'reports/screenshots/08-small-window.png'});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(errors).toEqual([])
+ const id=(await snapshot()).tasks[0].id;await page.getByRole('button',{name:'在工作台暂停任务',exact:true}).click();await expect(page.getByRole('heading',{name:'任务已保留，页面已释放'})).toBeVisible();await expect(page.locator('#workbench-chapters li')).toHaveCount(2);expect((await snapshot()).views).toHaveLength(0);await command({type:'course.open',courseId:(await snapshot()).tasks.find(t=>t.id===id)!.courseId});await nav.getByRole('button',{name:'任务中心',exact:true}).click();await page.getByRole('button',{name:'确认恢复'}).click();await expect.poll(async()=>(await snapshot()).tasks.find(t=>t.id===id)?.status).toBe('running');await page.getByRole('button',{name:'查看平台页面'}).click();await expect(page.locator('h1')).toHaveText('学习工作台');await expect(page.locator('.address-pill')).toContainText('任务页面');await expect(page.getByTestId('player-observation')).toContainText('播放器正在播放');await command({type:'task.pause',taskId:id});await nav.getByRole('button',{name:'记录与设置',exact:true}).click();await page.screenshot({path:testInfo.outputPath('07-settings.png')});
+ await app.evaluate(({BrowserWindow})=>{BrowserWindow.getAllWindows().find(w=>w.getTitle()==='网课助手')?.setSize(1080,720)});await page.screenshot({path:testInfo.outputPath('08-small-window.png')});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);expect(errors).toEqual([])
 })
 test('login expiry pauses only one lane; sleep and abrupt exit require confirmation',async()=>{
  const first=await prepare(),second=await prepare('icourse');await command({type:'queue.start',platform:'chaoxing'});await command({type:'queue.start',platform:'icourse'});
