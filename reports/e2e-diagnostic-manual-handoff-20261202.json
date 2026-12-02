@@ -6,6 +6,21 @@
     "command": "pnpm test:e2e",
     "suite": "tests/e2e/desktop.spec.ts",
     "result": {
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "retries": 0
+    },
+    "notes": [
+      "Before each manual-play handoff, the E2E helper now restores and focuses the main window and polls until the window and native platform view are visible with nonzero bounds.",
+      "The waiting-status assertion remains exact and now allows 10 seconds; this exceeds the adapter's 7-second per-read bound.",
+      "The prior full run failed once before this synchronization change. Visibility/timing was a plausible cause, not a proven root cause; this follow-up pass does not establish flake-free behavior.",
+      "The previously affected SQLite-busy navigation test passed in the prior full run."
+    ]
+  },
+  "priorFullRun": {
+    "command": "pnpm test:e2e",
+    "result": {
       "passed": 17,
       "failed": 1,
       "skipped": 0,
@@ -15,14 +30,8 @@
       "test": "leaving the workbench or reloading the player invalidates an active handoff",
       "location": "tests/e2e/desktop.spec.ts:410, called from line 473",
       "error": "Expected the manual-play waiting status '请点击下方平台视频' to become visible; it was not found within 5 seconds",
-      "observedUi": "The task remained in attention and the workbench did not show the manual-play waiting status.",
       "rootCause": "unconfirmed"
-    },
-    "notes": [
-      "The cross-platform new-window navigation test that previously failed on SQLite busy now passed in this full run.",
-      "The manual-play failure is separate from the contentsFor account-store lookup change.",
-      "The full-run trace and error context were inspected; the subsequent targeted run replaced or cleared test-results, so those artifacts are no longer retained."
-    ]
+    }
   },
   "targetedRun": {
     "command": "pnpm exec playwright test tests/e2e/desktop.spec.ts --project=desktop --grep 'leaving the workbench or reloading the player invalidates an active handoff'",
@@ -31,6 +40,7 @@
       "failed": 0
     },
     "reusedExistingBuild": true,
+    "ranAfterVisibilityAndTimeoutSynchronization": true,
     "rootCause": "unconfirmed"
   }
 }

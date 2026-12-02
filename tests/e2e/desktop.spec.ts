@@ -398,6 +398,21 @@ test('three platform media flows, local stability record, account isolation and 
 async function prepare(platform:'chaoxing'|'icourse'|'zhihuishu'='chaoxing',label='恢复测试 '+platform){
  const a=await command({type:'account.add',platform,label});await command({type:'account.open',accountId:a.id});await command({type:'courses.refresh',accountId:a.id});const c=(await snapshot()).courses.find(c=>c.accountId===a.id)!;await command({type:'course.chapters',courseId:c.id});const t=await command({type:'task.add',courseId:c.id,chapterIds:[]});return {a,c,t}
 }
+async function showManualPlaybackSurface(accountId:string){
+ await app.evaluate(({BrowserWindow})=>{
+  const window=BrowserWindow.getAllWindows().find(candidate=>candidate.getTitle()==='网课助手')
+  if(!window)throw new Error('The application window was not found')
+  if(window.isMinimized())window.restore()
+  window.show();window.focus()
+ })
+ await expect.poll(async()=>app.evaluate(async({BrowserWindow},id)=>{
+  await new Promise<void>(resolve=>setImmediate(resolve))
+  const runtime=(globalThis as any).__campusTest.runtime,view=runtime.info().find((item:any)=>item.accountId===id)
+  const contents=runtime.contentsFor(id),window=BrowserWindow.getAllWindows().find((candidate:any)=>candidate.getTitle()==='网课助手')
+  const child=window?.contentView.children.find((item:any)=>item.webContents===contents),bounds=child?.getBounds()
+  return {windowVisible:!!window?.isVisible()&&!window.isMinimized(),viewVisible:view?.visible,bounds:!!bounds&&bounds.width>0&&bounds.height>0}
+ },accountId),{timeout:10000}).toMatchObject({windowVisible:true,viewVisible:true,bounds:true})
+}
 async function manualFixture(){
  const {a,t}=await prepare('chaoxing','手动播放夹具')
  const nav=page.getByRole('navigation',{name:'主导航'})
@@ -406,11 +421,12 @@ async function manualFixture(){
  const offer=page.getByRole('button',{name:'准备手动播放',exact:true})
  const task=async()=>(await snapshot()).tasks.find(task=>task.id===t.id)
  async function arm(){
+  await showManualPlaybackSurface(a.id)
+  await expect(offer).toBeEnabled({timeout:10000})
   await offer.click()
-  await expect(page.getByRole('status').filter({hasText:'请点击下方平台视频'})).toBeVisible()
+  await expect(page.getByRole('status').filter({hasText:'请点击下方平台视频'})).toBeVisible({timeout:10000})
   expect((await task())?.status).toBe('attention')
  }
- await expect(offer).toBeEnabled()
  return {a,t,task,nav,offer,arm}
 }
 async function fixturePlayerState(accountId:string){
