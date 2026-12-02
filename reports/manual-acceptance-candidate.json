@@ -1,20 +1,20 @@
 {
   "schemaVersion": 1,
   "version": "0.1.6",
-  "candidate": "chapter-diagnostics-20261202-r1",
+  "candidate": "chapter-diagnostics-20261202-r2",
   "candidateKind": "development-candidate",
-  "sourceCommit": "582ef0b5faf7559c04b0ab9974638a2e0ef19b13",
-  "checkedAt": "2026-12-02T06:02:32.138Z",
-  "unpackedDirectory": "release/candidate-0.1.6-chapter-diagnostics-20261202-r1/win-unpacked",
+  "sourceCommit": "6b238db58aa2d5bd7ac6b1023f655e0ddef16a8d",
+  "checkedAt": "2026-12-02T10:35:36.334Z",
+  "unpackedDirectory": "release/candidate-0.1.6-chapter-diagnostics-20261202-r2/win-unpacked",
   "installerPath": null,
-  "portableExecutableSha256": "0882837fd5a333f1e24f4f37adee6c7eee04c423c63df935f94db6afcbdf2200",
-  "appAsarSha256": "d8a2723feb6eef260ef894d1900d6356eee123894640d785fb9bbcc6cefad1eb",
+  "portableExecutableSha256": "dcb0e8827c98823ade0d997408df624c788671f513a144fd583034eb0ccda12e",
+  "appAsarSha256": "77a1232ce091d19d7003a5fbfce181efc4910f70647ab62de1c9c81b808a6c74",
   "installerSha256": null,
   "checks": {
-    "typecheck": "passed in source tree",
-    "build": "passed for the bound source commit",
-    "unitPassed": 456,
-    "desktopPassed": "18 passed in the full regression on 2026-12-02; 0 failed, skipped, or flaky; the manual-input and window-size E2E now verify native focus, visibility, and actual window dimensions",
+    "typecheck": "passed on the bound source tree",
+    "build": "passed for the bound source tree",
+    "unitPassed": 458,
+    "desktopPassed": "18 passed in the full desktop regression after native view visibility synchronization; 0 failed, 0 skipped, no retries",
     "releaseScriptOfflinePassed": "66 passed",
     "packagedIsolatedLaunch": true,
     "publicUnauthenticatedEntries": [
@@ -22,7 +22,7 @@
       "icourse",
       "zhihuishu"
     ],
-    "releaseIdentityVerified": "not published; local portable candidate only",
+    "releaseIdentityVerified": "EXE and app.asar SHA-256 recorded; not published",
     "installerSha256Verified": "not applicable: no installer built"
   },
   "awaiting": {
@@ -32,6 +32,6 @@
     "cleanWindows10And11": "pending",
     "githubRelease": "not published"
   },
-  "note": "Only this portable development candidate is retained. The source commit binds application code and the EXE/ASAR digests. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer or virtual machine was used. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
+  "note": "Only this r2 portable development candidate is retained. The index binds the 6b238db application source commit and the EXE/app.asar digests. External documentation is synchronized with the repository's r2 acceptance instructions. Synthetic desktop tests and public logged-out entries do not prove authenticated courses, real two-hour stability, or clean Windows acceptance. No installer or virtual machine was built. If the real-course check fails, collect redacted diagnostics and delete this candidate before considering another build.",
   "retained": true
 }

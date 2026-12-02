@@ -21,6 +21,8 @@ function Start-Process {
 }
 if ($env:KEYU_TEST_PROFILE) {
     & "$PSScriptRoot\scripts\start-local-acceptance.ps1" -ProfileId $env:KEYU_TEST_PROFILE
+} elseif ($env:KEYU_TEST_COMMAND) {
+    Invoke-Expression $env:KEYU_TEST_COMMAND
 } else {
     & "$PSScriptRoot\scripts\start-local-acceptance.ps1"
 }
@@ -30,7 +32,7 @@ if ($env:KEYU_TEST_PROFILE) {
 @unittest.skipUnless(os.name == 'nt' and POWERSHELL, 'Requires Windows PowerShell')
 class LocalAcceptanceLauncher(unittest.TestCase):
     def setUp(self):
-        self.temporary = tempfile.TemporaryDirectory(prefix='keyu local launcher ')
+        self.temporary = tempfile.TemporaryDirectory(prefix="keyu local launcher '")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name).resolve()
         self.temp = self.root / 'app temp'
@@ -57,13 +59,15 @@ class LocalAcceptanceLauncher(unittest.TestCase):
             'portableExecutableSha256': hashlib.sha256(self.executable.read_bytes()).hexdigest(),
         }
 
-    def launch(self, profile=''):
+    def launch(self, profile='', command='', cwd=None):
         (self.root / 'reports/manual-acceptance-candidate.json').write_text(json.dumps(self.report), encoding='utf-8')
         env = {name: value for name, value in os.environ.items() if name.casefold() != 'psmodulepath'}
         env.update(TEMP=str(self.temp), TMP=str(self.temp), KEYU_TEST_LAUNCH=str(self.trace), KEYU_TEST_PROFILE=profile)
+        if command:
+            env['KEYU_TEST_COMMAND'] = command
         return subprocess.run([POWERSHELL, '-NoProfile', '-NonInteractive', '-File', str(self.harness)],
                               env=env, capture_output=True, text=True, errors='replace', timeout=30,
-                              creationflags=subprocess.CREATE_NO_WINDOW)
+                              creationflags=subprocess.CREATE_NO_WINDOW, cwd=str(cwd) if cwd else None)
 
     def assert_launch(self, result):
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -87,7 +91,14 @@ class LocalAcceptanceLauncher(unittest.TestCase):
         database = self.temp / 'CampusCourseDesktop-verification' / profile / 'campus.sqlite3'
         database.parent.mkdir(parents=True)
         database.write_bytes(b'test-profile-database')
-        self.assertEqual(self.assert_launch(self.launch(profile)), profile)
+        result = self.launch(profile)
+        self.assertEqual(self.assert_launch(result), profile)
+        resume = next(line.removeprefix('Resume: ') for line in result.stdout.splitlines()
+                      if line.startswith('Resume: '))
+        script_path = (self.root / 'scripts/start-local-acceptance.ps1').resolve()
+        script_literal = "'" + str(script_path).replace("'", "''") + "'"
+        self.assertEqual(resume, f"& {script_literal} -ProfileId '{profile}'")
+        self.assertEqual(self.assert_launch(self.launch(command=resume, cwd=self.temp)), profile)
         self.assertEqual(database.read_bytes(), b'test-profile-database')
 
     def test_refuses_missing_or_invalid_resume_profile(self):

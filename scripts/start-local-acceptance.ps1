@@ -3,6 +3,10 @@ param([string]$ProfileId)
 
 $ErrorActionPreference = 'Stop'
 
+function ConvertTo-PowerShellSingleQuotedLiteral([string]$Value) {
+    "'" + $Value.Replace("'", "''") + "'"
+}
+
 function Assert-CandidateFile([string]$Path, [string]$ExpectedHash) {
     $file = Get-Item -LiteralPath $Path -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -53,4 +57,7 @@ Start-Process -FilePath $executable -WorkingDirectory $candidateDirectory -Argum
 "Source commit: $($report.sourceCommit)"
 "Unit tests: $unitPassed"
 "ProfileId: $ProfileId"
-"Resume: .\scripts\start-local-acceptance.ps1 -ProfileId $ProfileId"
+$scriptPath = (Get-Item -LiteralPath $PSCommandPath -Force).FullName
+$scriptLiteral = ConvertTo-PowerShellSingleQuotedLiteral $scriptPath
+$profileLiteral = ConvertTo-PowerShellSingleQuotedLiteral $ProfileId
+"Resume: & $scriptLiteral -ProfileId $profileLiteral"
