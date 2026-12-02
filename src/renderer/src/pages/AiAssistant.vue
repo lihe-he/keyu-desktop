@@ -45,15 +45,23 @@ onMounted(async () => {
 })
 onUnmounted(() => { if (requesting.value) void stop() })
 
-async function switchProtocol() {
- if (phase.value || protocol.value === preferences.value.selectedProtocol) return
+async function switchProtocol(event: Event) {
+ const select = event.currentTarget as HTMLSelectElement
+ const nextProtocol = select.value as AiProtocol
+ if (phase.value || nextProtocol === protocol.value) { select.value = protocol.value; return }
+ if (dirty.value) {
+  select.value = protocol.value
+  connectionError.value = connectionMessage.value = '请先保存当前修改，再切换接口协议。'
+  return
+ }
  phase.value = 'switching'
  connectionError.value = connectionMessage.value = ''
  try {
-  loadForm(await invoke<AiPreferences>({ type: 'ai.settings.select', protocol: protocol.value }))
+  loadForm(await invoke<AiPreferences>({ type: 'ai.settings.select', protocol: nextProtocol }))
   reply.value = requestError.value = ''
  } catch (error) {
   protocol.value = preferences.value.selectedProtocol
+  select.value = protocol.value
   connectionError.value = errorMessage(error)
  } finally { phase.value = null }
 }
@@ -111,7 +119,7 @@ async function stop() {
     <p class="muted ai-intro">每种协议独立保存配置。选择服务支持的协议，再填写模型 ID。</p>
     <form @submit.prevent="editConnection()">
      <fieldset :disabled="Boolean(phase)">
-      <label class="field">接口协议<select v-model="protocol" @change="switchProtocol"><option v-for="id in aiProtocols" :key="id" :value="id">{{ aiProtocolInfo[id].label }}</option></select></label>
+      <label class="field">接口协议<select :value="protocol" @change="switchProtocol"><option v-for="id in aiProtocols" :key="id" :value="id">{{ aiProtocolInfo[id].label }}</option></select></label>
       <label class="field">API 基础地址<input v-model="baseUrl" type="text" inputmode="url" maxlength="512" required :placeholder="protocolInfo.baseUrl" autocomplete="off" spellcheck="false"/></label>
       <label class="field">模型名称<input v-model="model" type="text" maxlength="120" required placeholder="填写服务方提供的模型 ID" autocomplete="off" spellcheck="false"/></label>
       <label class="field">API 密钥<input v-model="apiKey" type="password" maxlength="1024" :placeholder="settings?.hasKey ? '已保存，留空时保留同一地址的密钥' : '服务不要求密钥时留空'" autocomplete="new-password"/></label>
