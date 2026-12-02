@@ -3,7 +3,7 @@ import { mkdtemp, rmdir, unlink, writeFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { AiAssistant, normalizeAiBaseUrl } from '../../src/main/core/ai'
+import { AiAssistant, KeyStorageTemporarilyUnavailableError, normalizeAiBaseUrl } from '../../src/main/core/ai'
 import { aiInputLimit, type AiProtocol } from '../../src/shared/ai'
 import { commandSchema } from '../../src/shared/validation'
 
@@ -141,13 +141,15 @@ describe('AI connection and request boundary', () => {
   expect(new Headers(fetchModel.mock.calls[1][1]?.headers).has('Authorization')).toBe(false)
  })
 
- it('retries decryption when safeStorage signals a key rotation', async () => {
+ it('re-encrypts and persists keys when safeStorage signals a key rotation', async () => {
   const encryptedKey = Buffer.from('legacy-ciphertext')
+  const rotatedCiphertext = Buffer.from('rotated-ciphertext')
   const decryptedKey = JSON.stringify({ protocol: chat, baseUrl: provider.baseUrl, apiKey: fixtureKey })
-  const decryptString = vi.fn()
-   .mockResolvedValueOnce({ result: 'stale result', shouldReEncrypt: true })
-   .mockResolvedValueOnce({ result: decryptedKey, shouldReEncrypt: false })
-  const rotatingStorage = { ...keyStorage, decryptString }
+  const decryptString = vi.fn(async (value: Buffer) => value.equals(encryptedKey)
+   ? { result: decryptedKey, shouldReEncrypt: true }
+   : { result: decryptedKey, shouldReEncrypt: false })
+  const encryptString = vi.fn(async () => rotatedCiphertext)
+  const rotatingStorage = { ...keyStorage, decryptString, encryptString }
   const rotatingAssistant = new AiAssistant(file, rotatingStorage)
   await rotatingAssistant.configure(chat, provider)
   await writeFile(file, JSON.stringify({
@@ -155,14 +157,85 @@ describe('AI connection and request boundary', () => {
    selectedProtocol: chat,
    connections: { [chat]: { ...provider, encryptedKey: encryptedKey.toString('base64') } }
   }), 'utf8')
-  const fetchModel = vi.fn<typeof fetch>().mockResolvedValue(Response.json(chatPayload))
+  const fetchModel = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(chatPayload))
   vi.stubGlobal('fetch', fetchModel)
 
   await expect(rotatingAssistant.test(chat)).resolves.toBeNull()
-  expect(decryptString).toHaveBeenCalledTimes(2)
+  expect(decryptString).toHaveBeenCalledTimes(1)
   expect(decryptString).toHaveBeenNthCalledWith(1, encryptedKey)
-  expect(decryptString).toHaveBeenNthCalledWith(2, encryptedKey)
+  expect(encryptString).toHaveBeenCalledExactlyOnceWith(decryptedKey)
+  expect(JSON.parse(await readFile(file, 'utf8')).connections[chat].encryptedKey).toBe(rotatedCiphertext.toString('base64'))
   expect(new Headers(fetchModel.mock.calls[0][1]?.headers).get('Authorization')).toBe(`Bearer ${fixtureKey}`)
+
+  await expect(rotatingAssistant.test(chat)).resolves.toBeNull()
+  expect(decryptString).toHaveBeenCalledTimes(2)
+  expect(encryptString).toHaveBeenCalledTimes(1)
+ })
+
+ it('preserves the original ciphertext when safeStorage is temporarily unavailable', async () => {
+  const encryptedKey = Buffer.from('existing-ciphertext')
+  const saved = JSON.stringify({
+   version: 2,
+   selectedProtocol: chat,
+   connections: { [chat]: { ...provider, encryptedKey: encryptedKey.toString('base64') } }
+  })
+  const temporarilyUnavailable = new AiAssistant(file, {
+   ...keyStorage,
+   decryptString: vi.fn().mockRejectedValue(new KeyStorageTemporarilyUnavailableError())
+  })
+  await writeFile(file, saved, 'utf8')
+  const fetchModel = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchModel)
+
+  await expect(temporarilyUnavailable.test(chat)).rejects.toThrow('暂时不可用')
+  expect(await readFile(file, 'utf8')).toBe(saved)
+  expect(fetchModel).not.toHaveBeenCalled()
+ })
+
+ it('does not decrypt or send saved keys when secure storage is unavailable', async () => {
+  const encryptedKey = Buffer.from('existing-ciphertext')
+  const saved = JSON.stringify({
+   version: 2,
+   selectedProtocol: chat,
+   connections: { [chat]: { ...provider, encryptedKey: encryptedKey.toString('base64') } }
+  })
+  const decryptString = vi.fn()
+  const unavailable = new AiAssistant(file, {
+   ...keyStorage,
+   isAsyncEncryptionAvailable: async () => false,
+   decryptString
+  })
+  await writeFile(file, saved, 'utf8')
+  const fetchModel = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchModel)
+
+  await expect(unavailable.test(chat)).rejects.toThrow('系统加密不可用')
+  expect(await readFile(file, 'utf8')).toBe(saved)
+  expect(decryptString).not.toHaveBeenCalled()
+  expect(fetchModel).not.toHaveBeenCalled()
+ })
+
+ it('preserves the original ciphertext when key rotation cannot be persisted', async () => {
+  const encryptedKey = Buffer.from('legacy-ciphertext')
+  const decryptedKey = JSON.stringify({ protocol: chat, baseUrl: provider.baseUrl, apiKey: fixtureKey })
+  const rotatingAssistant = new AiAssistant(file, {
+   ...keyStorage,
+   decryptString: vi.fn().mockResolvedValue({ result: decryptedKey, shouldReEncrypt: true }),
+   encryptString: vi.fn().mockRejectedValue(new Error('temporarily unavailable'))
+  })
+  await rotatingAssistant.configure(chat, provider)
+  const saved = JSON.stringify({
+   version: 2,
+   selectedProtocol: chat,
+   connections: { [chat]: { ...provider, encryptedKey: encryptedKey.toString('base64') } }
+  })
+  await writeFile(file, saved, 'utf8')
+  const fetchModel = vi.fn<typeof fetch>()
+  vi.stubGlobal('fetch', fetchModel)
+
+  await expect(rotatingAssistant.test(chat)).rejects.toThrow('原有密文已保留')
+  expect(await readFile(file, 'utf8')).toBe(saved)
+  expect(fetchModel).not.toHaveBeenCalled()
  })
 
  it.each(replyFixtures)('sends and reads text with $protocol without forwarding session data', async ({ protocol, path, body, payload }) => {

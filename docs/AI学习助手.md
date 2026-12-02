@@ -21,3 +21,5 @@
 DeepSeek 与 Chat Completions 请求格式兼容，在这里仍有独立配置。兼容网关如果只提供 `/chat/completions`，选择 **OpenAI Chat Completions**；网关明确提供 `/responses` 时才选择 **OpenAI Responses**。
 
 密钥在本机加密保存。模型收到的是你主动填入的文字和该学习方式的提示；助手不会从课程网页、账号或登录会话自动取材。笔记和回复不保存为本地对话记录。当前支持手动发起的文字请求；点 **停止等待** 会中止客户端的请求，服务端计费以服务商规则为准。
+
+目前 Linux 上不保存或使用 API 密钥：Electron 的公开接口无法确认异步加密实际选中的 provider，而无密钥服务时 Chromium 可能回退到固定密钥实现。已有的 Linux 密钥配置不会被自动清除，但在加密 provider 可确认前无法用于请求；用户仍可使用无需鉴权的本机模型。Windows 和 macOS 使用系统级安全存储。

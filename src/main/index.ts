@@ -15,7 +15,7 @@ import { TaskEngine } from './core/engine'
 import { StabilityRecorder } from './core/stability'
 import { aggregateIntervals, localDayStart } from './core/stats'
 import { ReminderService } from './core/reminders'
-import { AiAssistant } from './core/ai'
+import { AiAssistant, KeyStorageTemporarilyUnavailableError } from './core/ai'
 import { setupFixtureSession } from './testing/fixtures'
 import { verificationProfilePath } from './core/verification-profile'
 const fixtureMode=!app.isPackaged&&process.env.CAMPUS_TEST_MODE==='1'
@@ -32,8 +32,14 @@ async function boot():Promise<void>{
  const store=new Store(join(app.getPath('userData'),'campus.sqlite3'))
  let intervalsPrunedThrough=localDayStart(Date.now());store.pruneIntervalsBefore(intervalsPrunedThrough)
  const ai=new AiAssistant(join(app.getPath('userData'),'ai-provider.json'),{
-  isAsyncEncryptionAvailable:()=>safeStorage.isAsyncEncryptionAvailable(),
-  encryptString:value=>safeStorage.encryptStringAsync(value),decryptString:value=>safeStorage.decryptStringAsync(value)
+  isAsyncEncryptionAvailable:async()=>process.platform!=='linux'&&await safeStorage.isAsyncEncryptionAvailable(),
+  encryptString:value=>safeStorage.encryptStringAsync(value),
+  decryptString:async value=>{
+   try{return await safeStorage.decryptStringAsync(value)}catch(error){
+    if(error instanceof Error&&error.message.includes('temporarily unavailable'))throw new KeyStorageTemporarilyUnavailableError()
+    throw error
+   }
+  }
  })
  const icon=join(__dirname,'../../resources/icon.png')
  const window=new BrowserWindow({width:1340,height:880,minWidth:1080,minHeight:720,show:false,backgroundColor:'#f6f8fb',title:'网课助手',autoHideMenuBar:true,icon,webPreferences:{preload:join(__dirname,'../preload/index.js'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:!app.isPackaged}})

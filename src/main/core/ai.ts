@@ -11,6 +11,8 @@ interface KeyStorage {
  decryptString(value: Buffer): Promise<{ result: string; shouldReEncrypt: boolean }>
 }
 
+export class KeyStorageTemporarilyUnavailableError extends Error {}
+
 const responseByteLimit = 256 * 1024
 const outputLimit = 16_000
 const loopbackHosts = new Set(['127.0.0.1', 'localhost', '[::1]'])
@@ -167,15 +169,38 @@ export class AiAssistant {
 
  private async keyFor(protocol: AiProtocol, settings: StoredConnection): Promise<string | undefined> {
   if (!settings.encryptedKey) return undefined
+  if (!await this.keyStorage.isAsyncEncryptionAvailable()) throw new Error('系统加密不可用，已保存 API 密钥未修改。')
+  const encryptedKey = Buffer.from(settings.encryptedKey, 'base64')
+  let decryptedKey: Awaited<ReturnType<KeyStorage['decryptString']>>
+  try { decryptedKey = await this.keyStorage.decryptString(encryptedKey) } catch (error) {
+   if (error instanceof KeyStorageTemporarilyUnavailableError) {
+    throw new Error('系统加密服务暂时不可用，现有密钥未修改；请稍后重试。')
+   }
+   throw new Error('无法解锁已保存的 API 密钥；当前配置未修改，请稍后重试。')
+  }
+  let value: z.infer<typeof boundKeySchema>
   try {
-   const encryptedKey = Buffer.from(settings.encryptedKey, 'base64')
-   let decryptedKey = await this.keyStorage.decryptString(encryptedKey)
-   if (decryptedKey.shouldReEncrypt) decryptedKey = await this.keyStorage.decryptString(encryptedKey)
-   const value = boundKeySchema.parse(JSON.parse(decryptedKey.result))
-   // The single-protocol prototype bound keys to the Chat Completions address only.
-   if ((value.protocol ?? defaultAiProtocol) === protocol && value.baseUrl === settings.baseUrl) return value.apiKey
-  } catch {}
-  throw new Error('已保存的 API 密钥无法解锁或与当前协议和地址不匹配，请重新输入并保存。')
+   value = boundKeySchema.parse(JSON.parse(decryptedKey.result))
+  } catch {
+   throw new Error('已保存的 API 密钥格式无效，当前配置未修改。')
+  }
+  // The single-protocol prototype bound keys to the Chat Completions address only.
+  if ((value.protocol ?? defaultAiProtocol) !== protocol || value.baseUrl !== settings.baseUrl) {
+   throw new Error('已保存的 API 密钥与当前协议和地址不匹配，当前配置未修改。')
+  }
+  if (decryptedKey.shouldReEncrypt) {
+   try {
+    const rotatedCiphertext = await this.keyStorage.encryptString(decryptedKey.result)
+    const current = await this.read()
+    const connection = current.connections[protocol]
+    if (!connection || connection.encryptedKey !== settings.encryptedKey || connection.baseUrl !== settings.baseUrl) throw new Error()
+    connection.encryptedKey = rotatedCiphertext.toString('base64')
+    await this.write(current)
+   } catch {
+    throw new Error('系统加密暂不可用，密钥轮换未完成；原有密文已保留，请稍后重试。')
+   }
+  }
+  return value.apiKey
  }
 
  ask(protocol: AiProtocol, mode: AiMode, text: string): Promise<string> { return this.request(protocol, instructions[mode], text) }
