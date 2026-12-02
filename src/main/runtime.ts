@@ -16,7 +16,7 @@ class NavigationTimeoutError extends Error {constructor(){super('平台页面加
 const abortedLoadCompletionWaitMs=5000
 function navigationUrl(raw:string):string|null {try{return new URL(raw).href}catch{return null}}
 export class BrowserRuntime implements PlaybackRuntime {
- private entries=new Map<PlatformId,Entry>();private sessions=new Map<string,Session>();private popups=new Map<string,Set<BrowserWindow>>();private displayed:PlatformId|null=null;private lastBounds:Bounds|null=null
+ private entries=new Map<PlatformId,Entry>();private sessions=new Map<string,Session>();private downloadHandlers=new Map<string,(event:Electron.Event)=>void>();private popups=new Map<string,Set<BrowserWindow>>();private displayed:PlatformId|null=null;private lastBounds:Bounds|null=null
  // Retain at most one directory document per platform, in its account session.
  // Course signatures are read from that DOM for each switch and never cached here.
  private directories=new Map<PlatformId,Entry>()
@@ -27,7 +27,8 @@ export class BrowserRuntime implements PlaybackRuntime {
   let ses=this.sessions.get(account.id);if(ses)return ses
   ses=session.fromPartition(partitionFor(account.platform,account.id),{cache:true});this.sessions.set(account.id,ses)
   ses.setPermissionCheckHandler(()=>false);ses.setPermissionRequestHandler((_wc,_permission,callback)=>callback(false))
-  ses.on('will-download',event=>{event.preventDefault();this.warn('首版不支持资料下载，请使用系统浏览器下载。')})
+  const onDownload=(event:Electron.Event)=>{event.preventDefault();this.warn('首版不支持资料下载，请使用系统浏览器下载。')}
+  this.downloadHandlers.set(account.id,onDownload);ses.on('will-download',onDownload)
   ses.webRequest.onBeforeRequest((details,callback)=>{
    if(details.resourceType==='media'){
     const entry=this.entries.get(account.platform)
@@ -483,7 +484,15 @@ export class BrowserRuntime implements PlaybackRuntime {
  async clearAccount(account:Account):Promise<void>{
   const e=this.entries.get(account.platform);if(e?.accountId===account.id)this.close(account.platform)
   for(const popup of this.popups.get(account.id)??[])popup.destroy();this.popups.delete(account.id)
-  const ses=this.getSession(account);await ses.clearStorageData();await ses.clearCache();await ses.clearAuthCache();await ses.closeAllConnections()
+  const ses=this.sessions.get(account.id);if(!ses)return
+  try{
+   await ses.closeAllConnections()
+   await ses.clearStorageData();await ses.clearCache();await ses.clearAuthCache()
+  }finally{
+   ses.webRequest.onBeforeRequest(null);ses.setPermissionCheckHandler(null);ses.setPermissionRequestHandler(null)
+   const onDownload=this.downloadHandlers.get(account.id);if(onDownload)ses.off('will-download',onDownload)
+   this.downloadHandlers.delete(account.id);if(this.sessions.get(account.id)===ses)this.sessions.delete(account.id)
+  }
  }
  info():RuntimeInfo[]{return [...this.entries.values()].map(e=>{const url=e.view.webContents.isDestroyed()?'':e.view.webContents.getURL();return {platform:e.platform,taskId:e.taskId,accountId:e.accountId,mode:e.mode,visible:e.visible,url:safeUrl(url),title:platformOf(e.platform).name,loginPending:e.platform==='chaoxing'&&/^https:\/\/passport2\.chaoxing\.com\/login(?:[?#]|$)/.test(url),manualPlayback:e.manualPlayback?.ready?(e.allowedToPlay?'waiting':'available'):undefined}})}
  async guardBrowsing():Promise<void>{await Promise.all([...this.entries.values(),...this.directories.values()].filter(e=>!e.allowedToPlay&&!e.view.webContents.isDestroyed()).map(e=>this.adapter(e.platform).pause(e.view.webContents).catch(()=>{})))}

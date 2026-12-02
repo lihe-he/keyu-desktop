@@ -54,7 +54,7 @@ beforeEach(()=>{
  vi.useFakeTimers();vi.clearAllMocks()
  popups=[]
  vi.mocked(BrowserWindow).mockImplementation(function(){const popup=new FakePopup();popups.push(popup);return popup as unknown as BrowserWindow})
- vi.mocked(session.fromPartition).mockImplementation(()=>Object.assign(new EventEmitter(),{setPermissionCheckHandler:vi.fn(),setPermissionRequestHandler:vi.fn(),webRequest:{onBeforeRequest:vi.fn()}}) as unknown as Session)
+ vi.mocked(session.fromPartition).mockImplementation(()=>Object.assign(new EventEmitter(),{setPermissionCheckHandler:vi.fn(),setPermissionRequestHandler:vi.fn(),webRequest:{onBeforeRequest:vi.fn()},closeAllConnections:vi.fn(async()=>{}),clearStorageData:vi.fn(async()=>{}),clearCache:vi.fn(async()=>{}),clearAuthCache:vi.fn(async()=>{})}) as unknown as Session)
  vi.mocked(WebContentsView).mockImplementation(function(){return {webContents:new FakeContents(),setVisible:vi.fn(),setBounds:vi.fn()} as unknown as WebContentsView})
  const window={contentView:{addChildView:vi.fn(),removeChildView:vi.fn()}} as unknown as BrowserWindow
  warn=vi.fn<(message:string)=>void>();runtime=new BrowserRuntime(window,id=>accounts.find(a=>a.id===id)!,vi.fn(),warn)
@@ -62,6 +62,32 @@ beforeEach(()=>{
 afterEach(()=>{runtime.closeAll();vi.restoreAllMocks();vi.useRealTimers()})
 
 describe('navigation ownership and bounded HTTPS recovery',()=>{
+ it('does not create a persistent session when clearing an unopened account',async()=>{
+  await runtime.clearAccount(accounts[1])
+  expect(session.fromPartition).not.toHaveBeenCalled()
+ })
+
+ it('closes session connections before clearing data and releases session references',async()=>{
+  const order:string[]=[]
+  const ses=Object.assign(new EventEmitter(),{
+   setPermissionCheckHandler:vi.fn(),setPermissionRequestHandler:vi.fn(),
+   webRequest:{onBeforeRequest:vi.fn()},
+   closeAllConnections:vi.fn(async()=>{order.push('connections')}),
+   clearStorageData:vi.fn(async()=>{order.push('storage')}),
+   clearCache:vi.fn(async()=>{order.push('cache')}),
+   clearAuthCache:vi.fn(async()=>{order.push('auth')})
+  }) as unknown as Session
+  vi.mocked(session.fromPartition).mockReturnValueOnce(ses)
+  const off=vi.spyOn(ses,'off')
+  ;(runtime as any).getSession(accounts[0])
+  await runtime.clearAccount(accounts[0])
+  expect(order).toEqual(['connections','storage','cache','auth'])
+  expect((runtime as any).sessions.size).toBe(0)
+  expect((runtime as any).downloadHandlers.size).toBe(0)
+  expect(ses.webRequest.onBeforeRequest).toHaveBeenLastCalledWith(null)
+  expect(off).toHaveBeenCalledWith('will-download',expect.any(Function))
+ })
+
  it('resolves an opened page without re-reading its account from storage',async()=>{
   const opening=runtime.browse(accounts[0],otherPage),contents=contentsFor()
   contents.finish(0);await opening
