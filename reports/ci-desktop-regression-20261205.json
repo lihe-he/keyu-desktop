@@ -123,5 +123,30 @@
     "candidateRebuilt": false,
     "virtualMachineStartedLocally": false
   },
-  "nextRemoteCheck": "Read the Actions result attached to the containing commit after push; this local pre-push record does not assert that result."
+  "nextRemoteCheck": "Read the Actions result attached to the containing commit after push; this local pre-push record does not assert that result.",
+  "postPushRemoteVerification": {
+    "checkedAt": "2026-12-05T04:06:48.4326798Z",
+    "headCommit": "fbface5b588f66fd22655e0c9b87081c1b34c70f",
+    "runUrl": "https://github.com/lihe-he/keyu-desktop/actions/runs/47474748777",
+    "jobUrl": "https://github.com/lihe-he/keyu-desktop/actions/runs/47474748777/job/145531423547",
+    "conclusion": "success",
+    "evidence": "Anonymous GitHub job HTML identifies this commit, reports completed successfully, and exposes each check-step conclusion.",
+    "typecheck": "success",
+    "unit": "success",
+    "releaseScriptGroups": {
+      "successful": 7,
+      "failed": 0
+    },
+    "build": "success",
+    "desktop": {
+      "stepNumber": 18,
+      "conclusion": "success",
+      "startedAt": "2026-12-05T03:45:25Z",
+      "completedAt": "2026-12-05T03:46:44Z",
+      "command": "pnpm exec playwright test --project=desktop --forbid-only --retries=0",
+      "exactRemoteTestCountsObserved": false
+    },
+    "failureArtifactUpload": "skipped because desktop succeeded",
+    "limits": "Public job HTML requires sign-in for logs and the workflow uploads reports only on failure. Exact remote passed/skipped/flaky counts were not read; the 18-pass statistics above belong to the local run. This evidence verifies the tested commit and does not cover authenticated courses, a real two-hour run, clean Windows, or an installer."
+  }
 }
