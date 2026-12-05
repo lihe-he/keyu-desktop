@@ -97,6 +97,8 @@ pnpm check
 pnpm dist
 ```
 
+Windows CI 在每次 `main` 推送、面向 `main` 的 PR 和手动触发时运行类型检查、单元测试、发布脚本检查、生产构建及 `desktop` 桌面回归。桌面测试使用隔离配置、本地合成平台页面和本机 AI 服务，单 worker 执行、零重试，禁止 `test.only`；失败时保留 7 天的 Playwright 报告、截图和 trace，不上传账号会话或测试数据库。它不执行两小时 `soak`、安装器或真实课程验收，首次远端运行结果以该提交的 Actions 作业为准。
+
 如 Electron 下载受网络影响，可使用项目中的 scripts/ensure-electron.cjs。它仅从 Electron 官方 GitHub 发布下载固定版本，并按安装的 electron 包内 SHA-256 校验，再解压；不关闭 TLS 校验。
 
 ## 重建交付证据（开发者）

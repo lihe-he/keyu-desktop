@@ -43,3 +43,19 @@ jobs:
       - run: python -m pytest tests/release/test_local_acceptance_launcher.py -q
       - run: python -m pytest tests/release/test_source_bundle.py -q
       - run: python -m pytest tests/release/test_stability_evidence.py -q
+      - name: Build desktop application
+        run: pnpm build
+      - name: Test desktop flows with local fixtures
+        id: desktop
+        timeout-minutes: 10
+        run: pnpm exec playwright test --project=desktop --forbid-only --retries=0
+      - name: Upload desktop failure diagnostics
+        if: ${{ failure() && steps.desktop.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-failure-${{ github.run_attempt }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+          if-no-files-found: ignore
