@@ -6,7 +6,9 @@
 
 本轮分别在现有的专用实体测试机上验收 Windows 10 与 Windows 11；缺少其中任一环境时，该系统验收保持待测。
 
-本轮材料目录为 `release/acceptance-0.1.6-stability`。随包的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
+截至 2026-12-05，本机仅保留 `chapter-diagnostics-20261202-r2` 免安装候选，没有当前安装器或干净 Windows 验收材料。历史 `release/acceptance-0.1.6-stability` 及其候选已删除；`reports/clean-windows-kit.json` 和 `reports/release-integrity.json` 分别保留旧材料准备与 0.1.5 r8 的记录，不能作为当前安装验收输入。待同一候选的安装器及一致性报告就绪后，按本文末尾步骤准备新材料，再执行下列测试。
+
+新材料中的 `record-clean-windows.ps1` 用系统自带的 **64 位 Windows PowerShell** 记录各阶段的系统、文件摘要、安装项和测试数据库是否存在。安装、启动界面、检查数据保留和卸载仍由测试者操作。
 
 ## 准备测试环境
 
@@ -134,14 +136,22 @@ Start-Process -FilePath 'C:\KeyuAcceptance\Installed\CampusCourseDesktop.exe' -A
 
 ## 开发者准备验收材料
 
-构建完成并运行 `verify-release.cjs` 后，显式指定同一候选的安装包和 `release` 内尚不存在的绝对目标目录。例如用稳定性候选和该轮保存的原始一致性报告准备本轮材料：
+在项目根目录完成安装器构建并运行 `verify-release.cjs` 后，从刚生成的一致性报告中取得该候选的安装包路径。下例先核对报告通过且版本与工作区相同，再准备一个新材料目录；旧版报告、缺少安装器的免安装候选不能用于此流程。
 
 ```powershell
 $keyuRoot = $PWD.Path
+$keyuVersion = (Get-Content -LiteralPath (Join-Path $keyuRoot 'package.json') -Raw | ConvertFrom-Json).version
+$keyuProofPath = Join-Path $keyuRoot 'reports/release-integrity.json'
+$keyuProof = Get-Content -LiteralPath $keyuProofPath -Raw | ConvertFrom-Json
+if ($keyuProof.passed -ne $true -or $keyuProof.version -ne $keyuVersion -or
+    [string]::IsNullOrWhiteSpace($keyuProof.installerPath)) {
+  throw '请先为本次候选构建安装器并通过 verify-release.cjs。'
+}
+$keyuMaterials = Join-Path $keyuRoot ('release/acceptance-' + $keyuVersion + '-' + (Get-Date -Format 'yyyyMMdd-HHmmss'))
 & './scripts/prepare-acceptance-kit.ps1' `
-  -InstallerPath (Join-Path $keyuRoot 'release/candidate-0.1.6-stability/CampusCourseDesktop-Setup-0.1.6-x64.exe') `
-  -IntegrityReportPath (Join-Path $keyuRoot '.test-data/stability-candidate-evidence/release-integrity.json') `
-  -OutputDirectory (Join-Path $keyuRoot 'release/acceptance-0.1.6-stability')
+  -InstallerPath (Join-Path $keyuRoot $keyuProof.installerPath) `
+  -IntegrityReportPath $keyuProofPath `
+  -OutputDirectory $keyuMaterials
 ```
 
-省略 `-IntegrityReportPath` 时使用项目的 `reports/release-integrity.json`。准备脚本对照报告核对安装包及同目录候选的 `win-unpacked/resources/app.asar`，然后复制安装包、说明、取证脚本和摘要。输入和目标均保持在本项目内；已有材料不会被覆盖。这个步骤只准备文件，机器验收从专用测试机的 `Baseline` 开始。
+省略 `-IntegrityReportPath` 时使用项目的 `reports/release-integrity.json`；若另存了候选报告，应显式传入该报告的绝对路径。准备脚本还会对照报告核对安装包及同目录候选的 `win-unpacked/resources/app.asar` 摘要和实际路径，然后复制安装包、说明、取证脚本和摘要。输入和目标均保持在本项目内；已有材料不会被覆盖。这个步骤只准备文件，机器验收从专用测试机的 `Baseline` 开始。

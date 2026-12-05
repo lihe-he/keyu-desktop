@@ -116,10 +116,16 @@ export class TaskEngine {
  }
  private async attention(t: Task, reason: string, offerManualPlay=false): Promise<void> {
   if(!this.current(t))return
-  t.status='attention';t.playbackState='unknown';t.reason=reason;t.generation++;this.last.delete(t.id);this.save(t)
-  // Keep the page available for human handling, but synchronously stop audio, then stop media.
-  try {await this.runtime.pause(t,offerManualPlay)} catch {this.runtime.close(t.platform,t.id)}
-  this.notice('学习任务需要处理',reason)
+  const ownsTransition=!this.transitioning.has(t.platform)
+  if(ownsTransition)this.transitioning.add(t.platform)
+  try {
+   t.status='attention';t.playbackState='unknown';t.reason=reason;t.generation++;this.last.delete(t.id);this.save(t)
+   // Keep the page available for human handling, but synchronously stop audio, then stop media.
+   try {await this.runtime.pause(t,offerManualPlay)} catch {this.runtime.close(t.platform,t.id)}
+   this.notice('学习任务需要处理',reason)
+  }finally{
+   if(ownsTransition){this.transitioning.delete(t.platform);await this.next(t.platform)}
+  }
  }
  async interrupt(reason: string): Promise<void> {
   this.enabled.clear();for(const t of this.repo.tasks().filter(t=>t.status==='running'||this.waiting(t))){t.generation++;t.status='recoverable';t.playbackState='unknown';t.reason=reason;this.save(t);this.runtime.close(t.platform,t.id)}this.last.clear()

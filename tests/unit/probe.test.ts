@@ -170,6 +170,76 @@ describe('chapter control identity and visible status',()=>{
   document.body.innerHTML='<a class="chapter_item">视频 第一节<i class="status" style="display:none">已完成</i></a>'
   expect((await probeDocument(recipes.chaoxing)).chapters[0].completion).toBe('unknown')
  })
+ it('reads a visible Chaoxing native completion icon on one active chapter row',async()=>{
+  document.body.innerHTML='<div class="posCatalog_select posCatalog_active" id="cur101"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span><span class="icon_Completed"></span></div>'
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters).toHaveLength(1)
+  expect(r.chapters[0].completion).toBe('complete');expect(r.completion).toBe('complete')
+ })
+ it.each(['display:none','visibility:hidden'])('ignores a hidden Chaoxing native completion icon: %s',async style=>{
+  document.body.innerHTML='<div class="posCatalog_select posCatalog_active" id="cur101"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span><span class="icon_Completed" style="'+style+'"></span></div>'
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
+ it('retains an explicit incomplete status when the native completion icon is hidden',async()=>{
+  document.body.innerHTML='<div class="posCatalog_select posCatalog_active" id="cur101" title="未完成"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span><span class="icon_Completed" style="display:none"></span></div>'
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters[0].completion).toBe('incomplete');expect(r.completion).toBe('incomplete')
+ })
+ it('keeps a visible native completion icon and explicit incomplete status unknown',async()=>{
+  document.body.innerHTML='<div class="posCatalog_select posCatalog_active" id="cur101" title="未完成"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span><span class="icon_Completed"></span></div>'
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
+ it('keeps native completion icons local to their chapter instead of a catalog group or sibling',async()=>{
+  document.body.innerHTML=`<section class="chapter_unit">
+   <div class="posCatalog_select firstLayer" id="100"><span class="posCatalog_title">第一章</span><span class="icon_Completed"></span></div>
+   <div class="posCatalog_level">
+    <div class="posCatalog_select" id="cur101"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span><span class="icon_Completed"></span></div>
+    <div class="posCatalog_select posCatalog_active" id="cur102"><span class="posCatalog_name" title="视频 第二节">视频 第二节</span></div>
+   </div>
+  </section>`
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters.map(c=>c.title)).toEqual(['视频 第一节','视频 第二节'])
+  expect(r.chapters.map(c=>c.completion)).toEqual(['complete','unknown'])
+  expect(r.activeChapter).toBe('视频 第二节');expect(r.completion).toBe('unknown')
+ })
+ it('does not inherit a catalog group completion icon through a single-chapter wrapper',async()=>{
+  document.body.innerHTML=`<section class="chapter_unit">
+   <div class="posCatalog_select firstLayer"><span class="posCatalog_title">第一章</span><span class="icon_Completed"></span></div>
+   <div class="posCatalog_select posCatalog_active" id="cur101"><span class="posCatalog_name" title="视频 第一节">视频 第一节</span></div>
+  </section>`
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters).toHaveLength(1)
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
+ it('ignores a nested group completion icon inside an otherwise incomplete native chapter row',async()=>{
+  document.body.innerHTML=`<div class="posCatalog_select posCatalog_active" id="cur101">
+   <span class="posCatalog_name" title="视频 第一节">视频 第一节</span>
+   <div class="posCatalog_select firstLayer"><span class="posCatalog_title">附录</span><span class="icon_Completed"></span></div>
+  </div>`
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters).toHaveLength(1)
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
+ it('does not inherit another native row icon when its title exceeds the chapter candidate limit',async()=>{
+  const longTitle='章'.repeat(161)
+  document.body.innerHTML=`<section class="chapter_unit" title="章节目录">
+   <div class="posCatalog_select" id="cur101"><span class="posCatalog_name" title="${longTitle}">${longTitle}</span><span class="icon_Completed"></span></div>
+   <div class="posCatalog_select posCatalog_active" id="cur102"><span class="posCatalog_name" title="视频 第二节">视频 第二节</span></div>
+  </section>`
+  const r=await probeDocument(recipes.chaoxing)
+  expect(r.chapters).toHaveLength(1)
+  expect(r.chapters[0].title).toBe('视频 第二节')
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
+ it.each(['icourse','zhihuishu'] as const)('ignores the Chaoxing native completion icon on %s',async platform=>{
+  const chapterClass=platform==='icourse'?'j-lesson':'video-item'
+  document.body.innerHTML='<div class="'+chapterClass+' active">视频 第一节<span class="icon_Completed"></span></div>'
+  const r=await probeDocument(recipes[platform])
+  expect(r.chapters).toHaveLength(1)
+  expect(r.chapters[0].completion).toBe('unknown');expect(r.completion).toBe('unknown')
+ })
  it('ignores current navigation and a current parent group',async()=>{
   document.body.innerHTML='<nav aria-current="true">我的课程</nav><section class="chapter_unit current"><a class="chapter_item">视频 第一节</a><a class="chapter_item">视频 第二节</a></section>'
   const r=await probeDocument(recipes.chaoxing)

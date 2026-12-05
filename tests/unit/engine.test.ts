@@ -64,6 +64,84 @@ describe('race prevention and observed-time accounting',()=>{
  it('invalid numeric observation pauses instead of corrupting state',async()=>{const t=add();await engine.start('chaoxing');await engine.accept(await observation(t.id,{currentTime:NaN}));expect(repo.tasks()[0].status).toBe('attention')})
 })
 
+describe('attention transition ordering',()=>{
+ it.each(['read failures','player issue'] as const)('waits for the old player to pause before resuming after %s',async trigger=>{
+  const task=add();await engine.start(task.platform)
+  const actions:string[]=[]
+  let pauseStarted!:()=>void,finishPause!:()=>void
+  const pausing=new Promise<void>(resolve=>{pauseStarted=resolve})
+  const paused=new Promise<void>(resolve=>{finishPause=resolve})
+  vi.spyOn(runtime,'pause').mockImplementationOnce(async()=>{pauseStarted();await paused;actions.push('pause')})
+  const play=vi.spyOn(runtime,'play').mockImplementation(async()=>{actions.push('play')})
+  let checking:Promise<void>
+  if(trigger==='read failures'){
+   runtime.fail=true;await engine.tick();await engine.tick();checking=engine.tick()
+  }else checking=engine.accept(await observation(task.id,{issue:'平台要求人工确认'}))
+  await pausing;runtime.fail=false
+  expect(repo.tasks()[0].status).toBe('attention')
+  try{
+   await expect(engine.resume(task.id)).rejects.toThrow('切换任务')
+   await expect(engine.manualPlay(task.id)).rejects.toThrow('当前无法')
+   expect(play).not.toHaveBeenCalled()
+  }finally{finishPause();await checking}
+  await engine.resume(task.id)
+  expect(actions).toEqual(['pause','play']);expect(repo.tasks()[0].status).toBe('running')
+ })
+ it.each(['read failures','player issue','launch failure'] as const)('advances a cancelled task only after its pending pause settles: %s',async trigger=>{
+  const task=add(),queued=add('chaoxing','queued')
+  let pauseStarted!:()=>void,finishPause!:()=>void
+  const pausing=new Promise<void>(resolve=>{pauseStarted=resolve})
+  const paused=new Promise<void>(resolve=>{finishPause=resolve})
+  vi.spyOn(runtime,'pause').mockImplementationOnce(async()=>{pauseStarted();await paused})
+  let checking:Promise<void>
+  if(trigger==='launch failure'){
+   vi.spyOn(runtime,'play').mockRejectedValueOnce(new Error('播放器未能启动'))
+   checking=engine.start(task.platform)
+  }else{
+   await engine.start(task.platform)
+   if(trigger==='read failures'){
+    runtime.fail=true;await engine.tick();await engine.tick();checking=engine.tick()
+   }else checking=engine.accept(await observation(task.id,{issue:'平台要求人工确认'}))
+  }
+  await pausing;runtime.fail=false
+  try{
+   await engine.cancel(task.id)
+   expect(repo.tasks().find(t=>t.id===queued.id)?.status).toBe('queued')
+   expect(runtime.opens.map(t=>t.id)).toEqual([task.id])
+  }finally{finishPause();await checking}
+  expect(repo.tasks().map(t=>t.status)).toEqual(['cancelled','running'])
+  expect(runtime.slots.get(task.platform)?.id).toBe(queued.id)
+  await engine.pause(queued.id);await engine.resume(queued.id)
+  expect(repo.tasks().find(t=>t.id===queued.id)?.status).toBe('running')
+ })
+ it.each(['player issue','launch failure'] as const)('releases a failed pause without interrupting another platform: %s',async trigger=>{
+  const task=add(),other=add('icourse')
+  let pauseStarted!:()=>void,failPause!:(error:Error)=>void
+  const pausing=new Promise<void>(resolve=>{pauseStarted=resolve})
+  const paused=new Promise<void>((_resolve,reject)=>{failPause=reject})
+  vi.spyOn(runtime,'pause').mockImplementationOnce(async()=>{pauseStarted();await paused})
+  let checking:Promise<void>
+  if(trigger==='launch failure'){
+   vi.spyOn(runtime,'play').mockRejectedValueOnce(new Error('播放器未能启动'))
+   checking=engine.start(task.platform)
+  }else{
+   await engine.start(task.platform)
+   checking=engine.accept(await observation(task.id,{issue:'平台要求人工确认'}))
+  }
+  await pausing
+  try{
+   await engine.start(other.platform)
+   now+=2500;mono+=2500;runtime.time=2.5;await engine.tick()
+   expect(repo.tasks().find(t=>t.id===other.id)).toMatchObject({status:'running',currentTime:2.5})
+   await expect(engine.resume(task.id)).rejects.toThrow('切换任务')
+  }finally{failPause(new Error('暂停脚本执行失败'));await checking}
+  expect(repo.tasks().find(t=>t.id===task.id)?.status).toBe('attention')
+  expect(runtime.closed).toEqual([task.id]);expect(runtime.slots.get(other.platform)?.id).toBe(other.id)
+  await engine.resume(task.id)
+  expect(repo.tasks().every(t=>t.status==='running')).toBe(true)
+ })
+})
+
 describe('conservative real-playback checks',()=>{
  it('does not continue a pre-ended player at resume',async()=>{add();runtime.state='ended';await engine.start('chaoxing');expect(repo.tasks()[0].status).toBe('attention');expect(repo.tasks()[0].chapterIndex).toBe(0)})
  it('detects a stalled clock even if a player still reports playing',async()=>{const t=add();await engine.start('chaoxing');await engine.accept(await observation(t.id,{currentTime:1}));await engine.accept(await observation(t.id,{currentTime:1}));now+=21000;mono+=21000;await engine.accept(await observation(t.id,{currentTime:1}));expect(repo.tasks()[0].status).toBe('attention');expect(repo.i).toHaveLength(0)})

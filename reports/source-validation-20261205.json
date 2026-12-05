@@ -1,0 +1,116 @@
+{
+  "schemaVersion": 1,
+  "kind": "local-source-verification-with-synthetic-platform-fixtures",
+  "date": "2026-12-05",
+  "version": "0.1.6",
+  "baseCommit": "9822f3098ad31127d6b72327cb024d030f9cde8e",
+  "environment": {
+    "os": "Windows 11 Home China",
+    "osVersion": "10.0.26300",
+    "architecture": "x64",
+    "node": "24.18.0",
+    "pnpm": "12.4.1",
+    "electron": "45.2.1",
+    "cleanWindows": false
+  },
+  "identity": {
+    "normalization": "UTF-8 text with CRLF normalized to LF; SHA-256 of JSON array [[sorted repository-relative path, file hash], ...]",
+    "application": {
+      "trackedInputs": [
+        "src",
+        "package.json",
+        "pnpm-lock.yaml",
+        "electron.vite.config.ts",
+        "tsconfig.json"
+      ],
+      "fileCount": 49,
+      "sha256": "800c9ab00042ccc428237bc4cea56a95d79cb4fb007d0bf464cbb5d97bed3dd4"
+    },
+    "verification": {
+      "trackedInputs": [
+        "tests",
+        "vitest.config.ts",
+        "playwright.config.ts"
+      ],
+      "fileCount": 29,
+      "sha256": "2ee34ffbe86e174c3278d874b09393e517b39a15acb3250274146e9d1cb1cdc4"
+    },
+    "changedFilesSha256": {
+      "src/main/core/engine.ts": "35b43172d80968c69a34ab29b49865cfcff7dab7a27b6798b84ea6b78c1e93f7",
+      "src/main/adapters/probe.ts": "2b5a75a1f4dcd68c8d5c10f2dff5578bc6d202b8129696e49713a82de89f74f9",
+      "src/main/adapters/recipes.ts": "547caaf57faeff19e4dce86c84c72caa86cd191867421555a4dca4c6d750f406",
+      "tests/unit/engine.test.ts": "290df816f866fd42ac1df991ea96a91801d592ff233c481cbbc5df4b42d988e9",
+      "tests/unit/probe.test.ts": "629ed1bcd78d19510ce3aa2aeb6a11eb7b8a4b14cebc4b9949bdbc7bd077d902"
+    },
+    "compiledOutputsSha256": {
+      "out/main/index.js": "61568c226178daae45eedfdfc4fdcd8b4e401b3497ef1ec5b9253c3087cd878b",
+      "out/preload/index.js": "57f2f6896e2811d91e6d2cdc041df4798f76b4f6d2598983efd26604d2d38df5",
+      "out/preload/platform.js": "9023677da046a3b079f9c0e411b5b6939e9bbf73f3d55b08bc4c51c0aa68ecad",
+      "out/renderer/assets/index-B1utNQ5y.css": "4d739178da7c225862414cfe37a47155dc5af62e8b2dee43f3d9d220c4c6d0bc",
+      "out/renderer/assets/index-CNGKeypH.js": "1afaa6567b2c2ba234d34a1305b55044525a3451274f8000e21a1eacb7ca2720",
+      "out/renderer/index.html": "6d5fd825bfe9c347c9ff990bb57dc48a10c5f745419406d139369d1160085a11"
+    }
+  },
+  "checks": {
+    "typecheck": {
+      "command": "pnpm typecheck",
+      "passed": true
+    },
+    "unit": {
+      "command": "pnpm exec vitest run --reporter=default --reporter=json --outputFile=.test-data/source-validation-20261205-unit.json",
+      "passed": 482,
+      "failed": 0,
+      "skipped": 0,
+      "files": 16,
+      "rawReportSha256": "8a20d74cc2498f174d3e090b82d18402ee88c5c1ff5dfc666dc9d42f9e64eeb0"
+    },
+    "build": {
+      "command": "pnpm build",
+      "passed": true
+    },
+    "desktop": {
+      "command": "pnpm exec playwright test --project=desktop --reporter=list,json",
+      "jsonOutputName": ".test-data/source-validation-20261205-desktop.json",
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "retries": 0,
+      "flaky": 0,
+      "durationMs": 121056.01400000001,
+      "rawReportSha256": "fcd1433156acf88e1ede4dd7ed6c5e37b71dd81a2a60cf58b418981efe0e9be5",
+      "scope": "Final rebuilt source tree; local fixture pages and media, not authenticated courses"
+    },
+    "releaseScripts": {
+      "command": "python -B -m unittest discover -s tests/release -v",
+      "passed": 66,
+      "failed": 0,
+      "skipped": 0,
+      "installerExecuted": false
+    },
+    "windowsGuide": {
+      "powerShellBlocksParsed": 7,
+      "historicalInstallerReportRejectedByVersion": true,
+      "materialsCreated": false
+    },
+    "review": {
+      "independentReviewCompleted": true,
+      "initialSingleLeafGroupIconPropagation": "Reproduced with three failing regressions, fixed by per-chapter native-row ownership, then reviewed again",
+      "unresolvedBlockingFindings": 0
+    }
+  },
+  "retainedCandidate": {
+    "name": "chapter-diagnostics-20261202-r2",
+    "sourceCommit": "6b238db58aa2d5bd7ac6b1023f655e0ddef16a8d",
+    "rebuilt": false,
+    "includesTheseFixes": false,
+    "installerPath": null
+  },
+  "awaiting": {
+    "authenticatedCoursesOnThreePlatforms": "pending",
+    "realAccountIsolationAndRecovery": "pending",
+    "realThreeLaneTwoHourRun": "pending",
+    "cleanWindows10And11": "pending",
+    "newInstallerAndRelease": "not produced"
+  },
+  "note": "Source verification only. No user account/session data was read, no installer or virtual machine was run, and no real-platform acceptance is implied. Raw local outputs are temporary; the exact commands, counts and source/output digests are retained here. Historical candidate reports remain bound to their own source."
+}
