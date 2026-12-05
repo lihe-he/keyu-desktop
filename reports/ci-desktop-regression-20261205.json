@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "kind": "synthetic-desktop-ci-regression-verification",
+  "date": "2026-12-05",
+  "version": "0.1.6",
+  "baseCommit": "eb45ca25836e10948c9971be3350d3a22d20c40b",
+  "scope": {
+    "applicationSourceChanged": false,
+    "testFile": "tests/e2e/desktop.spec.ts",
+    "testFileNormalizedSha256": "4ce0a09de69428b1774723d2fc2e459dcf7087219e206afd198da056bbef92ce",
+    "applicationFingerprint": "800c9ab00042ccc428237bc4cea56a95d79cb4fb007d0bf464cbb5d97bed3dd4",
+    "compiledApplicationMatchesSourceValidation": true,
+    "independentReviewCompleted": true
+  },
+  "firstRemoteCi": {
+    "url": "https://github.com/lihe-he/keyu-desktop/actions/runs/47470512121",
+    "headCommit": "eb45ca25836e10948c9971be3350d3a22d20c40b",
+    "conclusion": "failure",
+    "typecheck": "passed",
+    "unitPassed": 482,
+    "releaseScriptGroupsPassed": 7,
+    "build": "passed",
+    "desktop": {
+      "passed": 17,
+      "failed": 1,
+      "skipped": 0,
+      "flaky": 0,
+      "failedTest": "autoplay denial can hand off to a real click on the original iframe player"
+    },
+    "failureArtifact": {
+      "id": 15910799248,
+      "name": "desktop-failure-1",
+      "sizeBytes": 1667834,
+      "sha256": "202da632a1bef22a906abbaa91c1ef0b635debe9170f9df552f7c99cde26e042",
+      "downloadDigestMatchesGitHub": true
+    },
+    "limits": "Old trace did not record the failing viewport, focus or click geometry; those exact CI values are unknown."
+  },
+  "localCompactReproduction": {
+    "window": {
+      "width": 1080,
+      "height": 720
+    },
+    "oldInput": {
+      "point": {
+        "x": 107,
+        "y": 332
+      },
+      "viewport": {
+        "width": 600,
+        "height": 263,
+        "iframeHit": false
+      },
+      "windowFocused": true,
+      "contentsFocused": true,
+      "clicked": false,
+      "paused": true,
+      "failed": true
+    },
+    "fixedInput": {
+      "point": {
+        "x": 107,
+        "y": 132
+      },
+      "viewport": {
+        "width": 600,
+        "height": 263,
+        "iframeHit": true
+      },
+      "bounds": {
+        "x": 220,
+        "y": 385,
+        "width": 600,
+        "height": 263
+      },
+      "windowFocused": true,
+      "contentsFocused": true
+    },
+    "meaning": "The compact-window experiment proves the old input may miss a clipped iframe; it does not recover old CI coordinates."
+  },
+  "intermediateLocalRun": {
+    "passed": 17,
+    "failed": 1,
+    "skipped": 0,
+    "flaky": 0,
+    "rawReportSha256": "23df3092fab799a999fde192e5ddb123edfac979df5e2bd46cfca91b66bf5699",
+    "failure": "Inspector resume() re-entered Store.settings().prepare() while Store.accounts().all() was still executing.",
+    "followUp": "Defer resume() and the other database-backed courseIsOpen() inspector callback using the existing setImmediate convention."
+  },
+  "finalLocalChecks": {
+    "typecheck": {
+      "command": "pnpm typecheck",
+      "passed": true
+    },
+    "build": {
+      "command": "pnpm build",
+      "passed": true,
+      "applicationInputsUnchangedAfterBuild": true
+    },
+    "desktop": {
+      "command": "pnpm exec playwright test --project=desktop --forbid-only --retries=0 --reporter=list,json",
+      "jsonOutputName": ".test-data/ci-desktop-final-20261205.json",
+      "passed": 18,
+      "failed": 0,
+      "skipped": 0,
+      "flaky": 0,
+      "retries": 0,
+      "durationMs": 96489.78600000001,
+      "rawReportSha256": "7e61293c7ad98b7ec81fa8028fbce82a8e53c3a9ff122d93f60a354bec61fbf8"
+    }
+  },
+  "preservedAssertions": [
+    "same original document",
+    "trusted native click and browser user activation",
+    "real unpaused media and time progress",
+    "task running and handoff cleared"
+  ],
+  "boundaries": {
+    "authenticatedCoursesVerified": false,
+    "cleanWindowsVerified": false,
+    "realTwoHourRunVerified": false,
+    "installerExecuted": false,
+    "candidateRebuilt": false,
+    "virtualMachineStartedLocally": false
+  },
+  "nextRemoteCheck": "Read the Actions result attached to the containing commit after push; this local pre-push record does not assert that result."
+}
